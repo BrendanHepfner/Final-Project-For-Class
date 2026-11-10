@@ -1,9 +1,10 @@
-<title>UM Job Helper Architecture</title>
+<meta charset="utf-8">
+<title>UM Job Helper Proposal</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: one centered column; brand strip, then the architecture figure (wide, scrolls on phones), then the request walk-through and the Django mapping. */
+/* Layout: one centered column. Header with the logo, then the proposal (idea, features), the diagram, the data and pages, the build plan, and the logo kit last. */
 :root {
   --maroon: #70193D;
   --maroon-ink: #70193D;
@@ -74,16 +75,16 @@ figcaption b { color: var(--maroon-ink); font-weight: 600; }
 .bx.ext { fill: var(--tint); }
 .bx.core { stroke: var(--maroon-ink); stroke-width: 2; }
 .app { fill: none; stroke: var(--maroon-ink); stroke-width: 2; }
-.t { font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: 0.06em; fill: currentColor; }
-.s { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); }
-.lbl { font-family: var(--body); font-size: 11px; fill: var(--muted); }
+.t { font-family: var(--display); font-weight: 700; font-size: 16px; letter-spacing: 0.06em; fill: currentColor; }
+.s { font-family: var(--mono); font-size: 12.5px; fill: var(--muted); }
+.lbl { font-family: var(--body); font-size: 13px; fill: var(--muted); }
 .lbl.hot { fill: var(--maroon-ink); font-weight: 600; }
 .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
 .ln.hot { stroke: var(--maroon-ink); stroke-width: 2.2; }
 .ln.dash { stroke-dasharray: 5 4; }
 .bound { stroke: var(--muted); stroke-dasharray: 7 6; stroke-width: 1.2; }
 .zone { font-family: var(--mono); font-size: 10.5px; fill: var(--muted); letter-spacing: 0.04em; }
-.applbl { font-family: var(--display); font-weight: 800; font-size: 15px; letter-spacing: 0.04em; fill: var(--maroon-ink); }
+.applbl { font-family: var(--display); font-weight: 800; font-size: 18px; letter-spacing: 0.04em; fill: var(--maroon-ink); }
 .mk { fill: var(--muted); } .mk.hot { fill: var(--maroon-ink); }
 
 /* steps + table */
@@ -107,7 +108,12 @@ h3 { font-family: var(--display); font-size: 1rem; margin: 0 0 8px; }
 ul.plain { margin-top: 14px; max-width: 78ch; }
 .pill { display: inline-block; font-family: var(--mono); font-size: 0.7rem; padding: 1px 7px; border-radius: 99px; margin-right: 6px; border: 1px solid var(--line); color: var(--muted); }
 .pill.dev { border-color: var(--maroon-ink); color: var(--maroon-ink); }
-td:nth-child(2) { white-space: nowrap; }
+.cards .side:first-child { background: none; border-color: var(--line); }
+.side p { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; font-size: 0.9rem; color: var(--muted); }
+.chips .pill { font-size: 0.8rem; padding: 3px 11px; margin: 0; }
+.num { fill: var(--maroon-ink); }
+.numt { font-family: var(--display); font-weight: 800; font-size: 13px; fill: var(--surface); text-anchor: middle; dominant-baseline: central; }
 </style>
 
 <div class="wrap">
@@ -122,10 +128,235 @@ td:nth-child(2) { white-space: nowrap; }
       <div class="word"><b>UM</b><span>Job Helper</span></div>
     </div>
     <div class="intro">
-      <p class="eyebrow">Target architecture</p>
-      <p>Planned architecture for the UM Job Helper group project: a single Django app that serves both the web app and the job API and stores postings in Django's built-in SQLite, with every piece of personal data kept on the student's own device. Adapted from the JobFinder prototype.</p>
+      <p class="eyebrow">Project proposal</p>
+      <p>A Django website where UM students search job postings and track their applications. It's built from the pieces we've used in class: models, views, templates, the admin and Django's built-in accounts.</p>
     </div>
   </header>
+
+  <section>
+    <p class="eyebrow">The idea</p>
+    <h2>One place for UM students to find jobs and keep track of applying</h2>
+    <div class="split cards">
+      <div class="side">
+        <h3>The problem</h3>
+        <p>Job postings are spread across many sites, and students end up tracking their applications in notes, email and memory.</p>
+      </div>
+      <div class="side">
+        <h3>Our solution</h3>
+        <p>A website with one list of internships and entry-level jobs, filled from public job boards and by our team. Students search it, save the ones they like, and follow each application from Saved to Offer.</p>
+      </div>
+      <div class="side">
+        <h3>Who it's for</h3>
+        <p>UM students looking for internships and first jobs. Our team keeps the postings up to date with an import command and Django's admin.</p>
+      </div>
+    </div>
+    <p class="chips"><span>Built with</span>
+      <span class="pill dev">Python</span><span class="pill dev">Django</span><span class="pill dev">SQLite</span><span class="pill dev">HTML + CSS templates</span><span class="pill dev">Django admin</span><span class="pill dev">requests (job import)</span>
+    </p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Features</p>
+    <h2>What we'll build, and what we'll add if there's time</h2>
+    <div class="split">
+      <div class="side">
+        <h3>Must have</h3>
+        <ul>
+          <li>Browse and search postings by keyword, location and job type</li>
+          <li>A page for each job with a link to apply</li>
+          <li>Sign up, log in and log out</li>
+          <li>Save a job to My Tracker</li>
+          <li>Change an application's status and notes, or remove it</li>
+          <li>Import new postings automatically with a <code>refresh_jobs</code> command</li>
+          <li>Team can also add, edit and hide postings in Django admin</li>
+        </ul>
+      </div>
+      <div class="side">
+        <h3>If we have time</h3>
+        <ul>
+          <li>Let students submit postings themselves</li>
+          <li>Upload a resume and match its keywords to postings</li>
+          <li>Email alerts for new matching jobs</li>
+          <li>Run the import on a schedule instead of by hand</li>
+          <li>Put the site online so anyone can use it</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Jobs</p>
+    <h2>How postings get added and removed</h2>
+    <div class="split cards">
+      <div class="side">
+        <h3>Added by import</h3>
+        <p>Running <code>python manage.py refresh_jobs</code> fetches the JSON feed for each company on our list and saves every posting. <code>external_id</code> keeps repeat runs from creating duplicates.</p>
+      </div>
+      <div class="side">
+        <h3>Added by hand</h3>
+        <p>Anyone on the team can add or fix a posting in Django admin at <code>/admin/</code>, for example a job we heard about that isn't on a board.</p>
+      </div>
+      <div class="side">
+        <h3>Removed by hiding</h3>
+        <p>When a job disappears from its board, the import sets <code>is_active</code> to false. Search skips inactive jobs, but students keep them in My Tracker.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Diagram</p>
+    <h2 style="margin-bottom:16px">How the pieces fit together</h2>
+    <figure>
+      <div class="scroll">
+        <svg viewBox="0 0 1000 600" role="img" aria-label="UM Job Helper diagram. The student's browser sends a request to Django's urls.py, which hands it to views.py. views.py asks models.py, which reads and writes the SQLite file db.sqlite3. views.py then fills in a template, and Django sends the finished HTML page back to the browser. Job postings get into models.py two ways: our team adds them through Django admin, or the refresh_jobs command fetches them from public job boards.">
+          <defs>
+            <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk"/></marker>
+            <marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk hot"/></marker>
+          </defs>
+
+          <!-- people and outside services -->
+          <rect class="bx ext" x="30" y="130" width="170" height="80" rx="8"/>
+          <text class="t" x="115" y="156" text-anchor="middle">BROWSER</text>
+          <text class="s" x="115" y="174" text-anchor="middle">student searches,</text>
+          <text class="s" x="115" y="189" text-anchor="middle">saves, tracks jobs</text>
+
+          <rect class="bx ext" x="30" y="330" width="170" height="92" rx="8"/>
+          <text class="t" x="115" y="356" text-anchor="middle">OUR TEAM</text>
+          <text class="s" x="115" y="374" text-anchor="middle">adds and edits</text>
+          <text class="s" x="115" y="389" text-anchor="middle">job postings</text>
+
+          <rect class="bx ext" x="30" y="470" width="170" height="82" rx="8"/>
+          <text class="t" x="115" y="496" text-anchor="middle">JOB BOARDS</text>
+          <text class="s" x="115" y="514" text-anchor="middle">public JSON feeds</text>
+          <text class="s" x="115" y="529" text-anchor="middle">Greenhouse · Lever</text>
+
+          <!-- django -->
+          <rect class="app" x="280" y="70" width="700" height="510" rx="12"/>
+          <text class="applbl" x="302" y="100">DJANGO PROJECT</text>
+          <text class="s" x="520" y="100">run with python manage.py runserver</text>
+
+          <rect class="bx" x="310" y="130" width="150" height="80" rx="8"/>
+          <text class="t" x="385" y="156" text-anchor="middle">URLS.PY</text>
+          <text class="s" x="385" y="174" text-anchor="middle">route each URL</text>
+
+          <rect class="bx core" x="510" y="130" width="170" height="80" rx="8"/>
+          <text class="t" x="595" y="156" text-anchor="middle">VIEWS.PY</text>
+          <text class="s" x="595" y="174" text-anchor="middle">search · save · edit</text>
+
+          <rect class="bx" x="730" y="130" width="220" height="80" rx="8"/>
+          <text class="t" x="840" y="156" text-anchor="middle">TEMPLATES</text>
+          <text class="s" x="840" y="174" text-anchor="middle">base.html · home.html</text>
+          <text class="s" x="840" y="189" text-anchor="middle">CSS + logo in static/</text>
+
+          <rect class="bx" x="310" y="330" width="150" height="92" rx="8"/>
+          <text class="t" x="385" y="356" text-anchor="middle">ADMIN</text>
+          <text class="s" x="385" y="374" text-anchor="middle">built into Django</text>
+
+          <rect class="bx core" x="510" y="330" width="170" height="92" rx="8"/>
+          <text class="t" x="595" y="356" text-anchor="middle">MODELS.PY</text>
+          <text class="s" x="595" y="374" text-anchor="middle">JobPosting</text>
+          <text class="s" x="595" y="389" text-anchor="middle">Application</text>
+          <text class="s" x="595" y="404" text-anchor="middle">User (built in)</text>
+
+          <rect class="bx store" x="730" y="330" width="220" height="92" rx="8"/>
+          <text class="t" x="840" y="356" text-anchor="middle">SQLITE</text>
+          <text class="s" x="840" y="374" text-anchor="middle">db.sqlite3 · one file</text>
+          <text class="s" x="840" y="389" text-anchor="middle">comes with Django</text>
+
+          <rect class="bx" x="510" y="470" width="170" height="82" rx="8"/>
+          <text class="t" x="595" y="496" text-anchor="middle">REFRESH_JOBS</text>
+          <text class="s" x="595" y="514" text-anchor="middle">management command</text>
+          <text class="s" x="595" y="529" text-anchor="middle">saves new postings</text>
+
+          <!-- one search, in order (maroon) -->
+          <line class="ln hot" x1="202" y1="170" x2="308" y2="170" marker-end="url(#arh)"/>
+          <line class="ln hot" x1="462" y1="170" x2="508" y2="170" marker-end="url(#arh)"/>
+          <line class="ln hot" x1="595" y1="212" x2="595" y2="328" marker-start="url(#arh)" marker-end="url(#arh)"/>
+          <text class="lbl hot" x="607" y="275">ORM query</text>
+          <line class="ln hot" x1="682" y1="170" x2="728" y2="170" marker-end="url(#arh)"/>
+          <polyline class="ln hot" points="840,128 840,40 115,40 115,128" marker-end="url(#arh)"/>
+          <text class="lbl hot" x="494" y="32">finished HTML page back to the browser</text>
+
+          <!-- how postings get in (grey) -->
+          <line class="ln" x1="682" y1="376" x2="728" y2="376" marker-start="url(#ar)" marker-end="url(#ar)"/>
+          <text class="lbl" x="705" y="366" text-anchor="middle">SQL</text>
+          <line class="ln" x1="462" y1="376" x2="508" y2="376" marker-end="url(#ar)"/>
+          <text class="lbl" x="485" y="366" text-anchor="middle">edits</text>
+          <line class="ln" x1="202" y1="376" x2="308" y2="376" marker-end="url(#ar)"/>
+          <text class="lbl" x="240" y="366" text-anchor="middle">adds jobs</text>
+          <line class="ln" x1="202" y1="511" x2="508" y2="511" marker-end="url(#ar)"/>
+          <text class="lbl" x="355" y="501" text-anchor="middle">fetch jobs</text>
+          <line class="ln" x1="595" y1="469" x2="595" y2="424" marker-end="url(#ar)"/>
+          <text class="lbl" x="607" y="451">saves jobs</text>
+
+          <!-- step numbers -->
+          <circle class="num" cx="240" cy="148" r="11"/><text class="numt" x="240" y="148">1</text>
+          <circle class="num" cx="485" cy="148" r="11"/><text class="numt" x="485" y="148">2</text>
+          <circle class="num" cx="575" cy="270" r="11"/><text class="numt" x="575" y="270">3</text>
+          <circle class="num" cx="705" cy="148" r="11"/><text class="numt" x="705" y="148">4</text>
+          <circle class="num" cx="470" cy="40" r="11"/><text class="numt" x="470" y="40">5</text>
+        </svg>
+      </div>
+      <figcaption>Follow the <b>maroon arrows</b> to see one search from click to page. The grey arrows are the other ways data moves: our team adding postings in the admin, and the import command pulling jobs from public job boards.</figcaption>
+    </figure>
+    <h3 style="margin:28px 0 0">Follow one search</h3>
+    <ol class="steps">
+      <li><span>The student types "marketing" into the search box on the home page and clicks Search. The browser sends <code>GET /?q=marketing</code>.</span></li>
+      <li><span><code>urls.py</code> matches the URL and hands the request to the home view in <code>views.py</code>.</span></li>
+      <li><span>The view asks the <code>JobPosting</code> model for postings whose title or company contains "marketing". Django's ORM turns that into SQL on <code>db.sqlite3</code>.</span></li>
+      <li><span>The view passes the matching postings to <code>home.html</code>, which extends <code>base.html</code> and loops over them.</span></li>
+      <li><span>Django sends the finished HTML page back to the browser.</span></li>
+    </ol>
+  </section>
+
+  <section>
+    <p class="eyebrow">Database</p>
+    <h2>Two models of our own</h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>Model</th><th>Fields</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>JobPosting</td><td><code>title</code>, <code>company</code>, <code>location</code>, <code>job_type</code>, <code>description</code>, <code>apply_url</code>, <code>date_posted</code>, <code>external_id</code>, <code>is_active</code></td><td>Added by the import command or by the team in the admin. <code>is_active</code> hides a posting without deleting it.</td></tr>
+          <tr><td>Application</td><td><code>user</code>, <code>job</code>, <code>status</code>, <code>notes</code>, <code>date_added</code></td><td>One row each time a student saves a job. <code>status</code> is Saved, Applied, Interview, Offer or Rejected.</td></tr>
+          <tr><td>User</td><td><code>username</code>, <code>email</code>, <code>password</code></td><td>Built into Django, so there is no code to write.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">One student has many Applications, and one JobPosting can be saved by many students. In code, <code>user</code> and <code>job</code> are ForeignKeys. <code>external_id</code> is the job's ID on its job board, so running the import twice never creates duplicates.</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Pages</p>
+    <h2>What the site has</h2>
+    <div class="tbl">
+      <table>
+        <thead><tr><th>URL</th><th>Page</th><th>Who can open it</th></tr></thead>
+        <tbody>
+          <tr><td>/</td><td>Home: job list and search</td><td>Anyone</td></tr>
+          <tr><td>/jobs/&lt;pk&gt;/</td><td>Job detail with a Save button</td><td>Anyone (saving needs a login)</td></tr>
+          <tr><td>/accounts/signup/</td><td>Sign up</td><td>Anyone</td></tr>
+          <tr><td>/accounts/login/</td><td>Log in</td><td>Anyone</td></tr>
+          <tr><td>/tracker/</td><td>My Tracker: saved jobs and their status</td><td>Logged in</td></tr>
+          <tr><td>/tracker/&lt;pk&gt;/edit/</td><td>Change status or notes</td><td>Logged in</td></tr>
+          <tr><td>/tracker/&lt;pk&gt;/delete/</td><td>Remove from My Tracker</td><td>Logged in</td></tr>
+          <tr><td>/admin/</td><td>Add, edit and hide job postings</td><td>Our team</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Plan</p>
+    <h2>How we'll build it</h2>
+    <ol class="steps">
+      <li><span>Start the Django project and a <code>jobs</code> app. Write the two models, run migrations, register them in the admin and add 10 to 15 sample postings.</span></li>
+      <li><span>Build the home page with search, and the job detail page. Use a shared <code>base.html</code>, the same pattern as the blog example from class.</span></li>
+      <li><span>Write the <code>refresh_jobs</code> command: fetch one company's public job feed with <code>requests</code>, save each posting with <code>update_or_create</code>, and mark postings that have disappeared as inactive.</span></li>
+      <li><span>Add sign up and log in with Django's built-in accounts, then the My Tracker pages (list, edit, delete) behind <code>login_required</code>.</span></li>
+      <li><span>Style it with CSS in <code>static/</code> using UM maroon and silver, and add the logo.</span></li>
+      <li><span>Practice the demo: search, open a job, sign up, save it and change its status. Stretch goals come only after all of this works.</span></li>
+    </ol>
+  </section>
 
   <section>
     <p class="eyebrow">Logo</p>
@@ -180,271 +411,5 @@ td:nth-child(2) { white-space: nowrap; }
       <span class="sw"><i style="background:#C9CBCE"></i>Light silver #C9CBCE</span>
     </div>
     <p class="note">Colors approximate UM maroon and silver. The mark is original and avoids the university's trademarked logos and Grizzly artwork.</p>
-  </section>
-
-  <section>
-    <p class="eyebrow">Architecture</p>
-    <h2 style="margin-bottom:16px">Personal data stays on the device; the server only knows about jobs</h2>
-    <figure>
-      <div class="scroll">
-        <svg viewBox="0 0 1000 900" role="img" aria-label="UM Job Helper planned architecture. The student's browser runs the app as an installable web app and keeps resumes, profile, API keys, applications and saved searches in IndexedDB on the device. Django serves the app files, stores only public job postings in its built-in SQLite file, and answers keyword searches. The only data leaving the device is the app download, search keywords and location, and, if the student turns AI on, resume text sent to the AI provider with their own key.">
-          <defs>
-            <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk"/></marker>
-            <marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk hot"/></marker>
-          </defs>
-
-          <!-- ============ DEVICE ============ -->
-          <rect class="zonebox dev" x="20" y="20" width="720" height="330" rx="14"/>
-          <text class="applbl" x="40" y="48">YOUR DEVICE</text>
-          <text class="s" x="160" y="48">browser running the UM Job Helper web app (PWA)</text>
-
-          <rect class="bx" x="40" y="80" width="140" height="58" rx="8"/>
-          <text class="t" x="110" y="104" text-anchor="middle">RESUME PARSER</text>
-          <text class="s" x="110" y="122" text-anchor="middle">pdf.js · mammoth.js</text>
-
-          <rect class="bx" x="220" y="80" width="140" height="58" rx="8"/>
-          <text class="t" x="290" y="104" text-anchor="middle">TRACKER</text>
-          <text class="s" x="290" y="122" text-anchor="middle">+ Apply Kit</text>
-
-          <rect class="bx core" x="400" y="80" width="140" height="58" rx="8"/>
-          <text class="t" x="470" y="104" text-anchor="middle">RANKER</text>
-          <text class="s" x="470" y="122" text-anchor="middle">fit 60 · kw 30 · $ 10</text>
-
-          <rect class="bx" x="580" y="80" width="140" height="58" rx="8"/>
-          <text class="t" x="650" y="104" text-anchor="middle">AI CLIENT</text>
-          <text class="s" x="650" y="122" text-anchor="middle">optional</text>
-
-          <rect class="bx" x="40" y="168" width="140" height="58" rx="8"/>
-          <text class="t" x="110" y="192" text-anchor="middle">BACKUP</text>
-          <text class="s" x="110" y="210" text-anchor="middle">export / import</text>
-
-          <rect class="bx" x="580" y="168" width="140" height="58" rx="8"/>
-          <text class="t" x="650" y="192" text-anchor="middle">ALERT SETUP</text>
-          <text class="s" x="650" y="210" text-anchor="middle">opt-in, per search</text>
-
-          <rect class="bx store" x="40" y="258" width="320" height="72" rx="8"/>
-          <text class="t" x="200" y="281" text-anchor="middle">INDEXEDDB · NEVER UPLOADED</text>
-          <text class="s" x="200" y="299" text-anchor="middle">resumes · profile · API keys · applications</text>
-          <text class="s" x="200" y="314" text-anchor="middle">saved searches · answers · fit scores</text>
-
-          <!-- device edges -->
-          <line class="ln" x1="110" y1="226" x2="110" y2="256" marker-start="url(#ar)" marker-end="url(#ar)"/>
-          <text class="lbl" x="118" y="246">.json file</text>
-          <polyline class="ln" points="360,294 420,294 420,140" marker-end="url(#ar)"/>
-          <text class="lbl" x="414" y="250" text-anchor="end">reads profile</text>
-          <line class="ln" x1="540" y1="109" x2="578" y2="109" marker-end="url(#ar)"/>
-          <text class="lbl" x="559" y="100" text-anchor="middle">top 30</text>
-
-          <!-- ============ BOUNDARY ============ -->
-          <line class="bound" x1="20" y1="380" x2="980" y2="380"/>
-          <text class="zone" x="976" y="372" text-anchor="end">INTERNET</text>
-
-          <!-- ============ THIRD PARTIES ============ -->
-          <rect class="bx ext" x="780" y="80" width="200" height="58" rx="8"/>
-          <text class="t" x="880" y="104" text-anchor="middle">AI PROVIDER</text>
-          <text class="s" x="880" y="122" text-anchor="middle">Claude · OpenAI</text>
-          <line class="ln hot" x1="720" y1="109" x2="778" y2="109" marker-end="url(#arh)"/>
-          <text class="lbl hot" x="880" y="160" text-anchor="middle">resume + job,</text>
-          <text class="lbl hot" x="880" y="174" text-anchor="middle">student's own key,</text>
-          <text class="lbl hot" x="880" y="188" text-anchor="middle">only if AI is on</text>
-
-          <rect class="bx ext" x="780" y="620" width="200" height="58" rx="8"/>
-          <text class="t" x="880" y="644" text-anchor="middle">PUBLIC JOB FEEDS</text>
-          <text class="s" x="880" y="662" text-anchor="middle">Greenhouse·Lever·Ashby…</text>
-
-          <!-- ============ SERVER ============ -->
-          <rect class="zonebox" x="20" y="410" width="720" height="470" rx="14"/>
-          <text class="applbl" x="40" y="438">UM JOB HELPER SERVER</text>
-          <text class="s" x="300" y="826">Django web host (TBD) · no accounts, no resumes</text>
-
-          <rect class="app" x="40" y="460" width="680" height="300" rx="10"/>
-          <rect x="524" y="751" width="186" height="18" fill="var(--surface)"/>
-          <text class="t" x="700" y="765" text-anchor="end" style="fill:var(--maroon-ink)">DJANGO · WEB HOST</text>
-
-          <rect class="bx core" x="60" y="484" width="640" height="50" rx="8"/>
-          <text class="t" x="380" y="505" text-anchor="middle">URL DISPATCHER</text>
-          <text class="s" x="380" y="522" text-anchor="middle">urls.py · / · /api/jobs · /admin</text>
-
-          <rect class="bx" x="60" y="566" width="190" height="54" rx="8"/>
-          <text class="t" x="155" y="589" text-anchor="middle">VIEWS</text>
-          <text class="s" x="155" y="606" text-anchor="middle">JSON, no cookies</text>
-
-          <rect class="bx" x="285" y="566" width="190" height="54" rx="8"/>
-          <text class="t" x="380" y="589" text-anchor="middle">STATIC FILES</text>
-          <text class="s" x="380" y="606" text-anchor="middle">WhiteNoise · HTML, JS, CSS</text>
-
-          <rect class="bx" x="510" y="566" width="190" height="54" rx="8"/>
-          <text class="t" x="605" y="589" text-anchor="middle">DJANGO ADMIN</text>
-          <text class="s" x="605" y="606" text-anchor="middle">team edits companies</text>
-
-          <rect class="bx" x="60" y="660" width="190" height="80" rx="8"/>
-          <text class="t" x="155" y="686" text-anchor="middle">MODELS</text>
-          <text class="s" x="155" y="703" text-anchor="middle">Company</text>
-          <text class="s" x="155" y="717" text-anchor="middle">JobPosting</text>
-          <text class="s" x="155" y="731" text-anchor="middle">AlertSubscription</text>
-
-          <rect class="bx" x="510" y="660" width="190" height="80" rx="8"/>
-          <text class="t" x="605" y="686" text-anchor="middle">DAILY RUN</text>
-          <text class="s" x="605" y="703" text-anchor="middle">refresh_jobs</text>
-          <text class="s" x="605" y="717" text-anchor="middle">then send_alerts</text>
-          <text class="s" x="605" y="731" text-anchor="middle">6 am · host task</text>
-
-          <rect class="bx store" x="60" y="785" width="190" height="80" rx="8"/>
-          <text class="t" x="155" y="811" text-anchor="middle">SQLITE</text>
-          <text class="s" x="155" y="829" text-anchor="middle">db.sqlite3 · one file</text>
-          <text class="s" x="155" y="844" text-anchor="middle">postings + alert subs</text>
-
-          <!-- server edges -->
-          <line class="ln" x1="155" y1="534" x2="155" y2="564" marker-end="url(#ar)"/>
-          <line class="ln" x1="380" y1="534" x2="380" y2="564" marker-end="url(#ar)"/>
-          <line class="ln" x1="605" y1="534" x2="605" y2="564" marker-end="url(#ar)"/>
-          <line class="ln" x1="155" y1="620" x2="155" y2="658" marker-end="url(#ar)"/>
-          <text class="lbl" x="163" y="644">ORM query</text>
-          <line class="ln" x1="508" y1="700" x2="252" y2="700" marker-start="url(#ar)" marker-end="url(#ar)"/>
-          <text class="lbl" x="380" y="692" text-anchor="middle">r / w</text>
-          <line class="ln" x1="155" y1="742" x2="155" y2="783" marker-start="url(#ar)" marker-end="url(#ar)"/>
-          <text class="lbl" x="163" y="777">SQL</text>
-          <line class="ln" x1="778" y1="649" x2="702" y2="682" marker-end="url(#ar)"/>
-          <text class="lbl" x="742" y="706">HTTPS fetch</text>
-
-          <!-- crossing edges -->
-          <line class="ln hot" x1="300" y1="482" x2="300" y2="352" marker-end="url(#arh)"/>
-          <text class="lbl hot" x="292" y="392" text-anchor="end">app files, once;</text>
-          <text class="lbl hot" x="292" y="404" text-anchor="end">cached for offline</text>
-          <line class="ln hot" x1="450" y1="140" x2="450" y2="482" marker-end="url(#arh)"/>
-          <text class="lbl hot" x="442" y="392" text-anchor="end">keywords + location</text>
-          <text class="lbl hot" x="442" y="404" text-anchor="end">only (no resume)</text>
-          <line class="ln hot" x1="510" y1="484" x2="510" y2="142" marker-end="url(#arh)"/>
-          <text class="lbl hot" x="518" y="392">public postings</text>
-          <text class="lbl hot" x="518" y="404">as JSON</text>
-
-          <!-- email alerts -->
-          <rect class="bx ext" x="780" y="480" width="200" height="58" rx="8"/>
-          <text class="t" x="880" y="504" text-anchor="middle">EMAIL SENDER</text>
-          <text class="s" x="880" y="522" text-anchor="middle">team Gmail · SMTP</text>
-          <line class="ln" x1="702" y1="668" x2="800" y2="540" marker-end="url(#ar)"/>
-          <text class="lbl" x="742" y="590" text-anchor="end">digest</text>
-          <line class="ln hot" x1="650" y1="228" x2="650" y2="482" marker-end="url(#arh)"/>
-          <text class="lbl hot" x="658" y="392">email + search</text>
-          <text class="lbl hot" x="658" y="404">terms (opt-in)</text>
-          <polyline class="ln hot" points="900,478 900,250 742,250" marker-end="url(#arh)"/>
-          <text class="lbl hot" x="908" y="300">new matches</text>
-          <text class="lbl hot" x="908" y="314">to inbox,</text>
-          <text class="lbl hot" x="908" y="328">every morning</text>
-        </svg>
-      </div>
-      <figcaption>The browser asks the server for jobs matching a few keywords and ranks them against the resume locally, so the resume never reaches UM Job Helper's servers. <b>Maroon arrows</b> are everything that leaves or reaches the device. Two of them carry personal data, and both are opt-in: the email address and search terms for morning alerts, and resume text sent straight to Claude or OpenAI under the student's own key.</figcaption>
-    </figure>
-  </section>
-
-  <section>
-    <p class="eyebrow">What each side knows</p>
-    <h2>The privacy line, in two lists</h2>
-    <div class="split">
-      <div class="side">
-        <h3>On the student's device only</h3>
-        <ul>
-          <li>Resume files and the parsed profile</li>
-          <li>Contact info and saved application answers</li>
-          <li>AI API keys</li>
-          <li>Application tracker and notes</li>
-          <li>Saved searches and fit scores</li>
-        </ul>
-      </div>
-      <div class="side">
-        <h3>On the server</h3>
-        <ul>
-          <li>Company list and public job postings</li>
-          <li>The team's own keys for Adzuna, USAJobs, JSearch</li>
-          <li>Search keywords and location as they arrive, not logged and not tied to a person</li>
-          <li>For students who turn on alerts: an email address, the saved search terms, and which jobs were already sent</li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <p class="eyebrow">One search, step by step</p>
-    <h2>What happens when a student clicks Search</h2>
-    <ol class="steps">
-      <li><span>The browser sends <code>GET /api/jobs?q=…&amp;loc=…</code> to Django, the same server that delivered the app files.</span></li>
-      <li><span>Django filters <code>JobPosting</code> rows by title and location and returns a few hundred candidates as JSON. The request carries no cookie or user id.</span></li>
-      <li><span>The ranker in the browser scores each candidate against the resume profile in IndexedDB: 60% resume fit, 30% keyword match, 10% salary.</span></li>
-      <li><span>If the student added an API key, the top 30 go to Claude or OpenAI from the browser for a 0–100 fit score, cached locally.</span></li>
-      <li><span>Results and the tracker stay in IndexedDB.</span></li>
-    </ol>
-  </section>
-
-  <section>
-    <p class="eyebrow">Morning alerts</p>
-    <h2>How email alerts run without the app open</h2>
-    <ol class="steps">
-      <li><span>On a saved search, the student clicks "Email me new matches" and enters an address. The browser sends only the address and the search terms (keywords, location, level, remote).</span></li>
-      <li><span>Django stores an <code>AlertSubscription</code> and emails a confirmation link. Nothing is sent until the student clicks it, so nobody can sign up someone else's address.</span></li>
-      <li><span>Every morning at 6 am, a scheduled task on the host triggers the daily run: <code>refresh_jobs</code> pulls fresh postings, then <code>send_alerts</code> finds postings that are new since the last email for each subscription.</span></li>
-      <li><span>Each student gets one digest with up to 15 new matches, ranked by keyword match and salary. "Open in UM Job Helper" ranks them against the resume on the device.</span></li>
-      <li><span>Every email has a one-click unsubscribe link carrying a random token. Unsubscribing deletes the row entirely. No passwords or accounts are involved.</span></li>
-    </ol>
-  </section>
-
-  <section>
-    <p class="eyebrow">Cost and hosting</p>
-    <h2>The only possible cost is the machine it runs on</h2>
-    <p style="margin-top:8px">Django serves the app files itself through WhiteNoise and keeps everything in its built-in SQLite file, so there is no separate static host, database service or paid add-on. Where the app runs hasn't been decided yet.</p>
-    <div class="tbl">
-      <table>
-        <thead><tr><th>Piece</th><th>Service</th><th>Free allowance</th><th>Expected use</th></tr></thead>
-        <tbody>
-          <tr><td>App files</td><td>Django + WhiteNoise</td><td>Part of the Django app</td><td>~1 MB per new install</td></tr>
-          <tr><td>Django app + API</td><td>Web host (TBD)</td><td>Depends on the host</td><td>~20k requests a month</td></tr>
-          <tr><td>Database</td><td>SQLite (Django default)</td><td>Just a file, nothing to sign up for</td><td>~200 MB if closed jobs are pruned</td></tr>
-          <tr><td>Daily run</td><td>Host scheduler (cron or scheduled task)</td><td>Included on most hosts</td><td>1 job</td></tr>
-          <tr><td>Email</td><td>Team Gmail + app password</td><td>about 500 recipients a day</td><td>~25 a day</td></tr>
-          <tr><td>Domain</td><td>Host-provided subdomain</td><td>Usually included</td><td>no domain purchase</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <ul class="plain">
-      <li><b>Pick a host with a persistent disk.</b> SQLite is one file, so the host has to keep files between restarts. Container platforms that reset the disk on every deploy or restart would quietly wipe the database.</li>
-      <li><b>Check outbound access.</b> <code>refresh_jobs</code> calls the job-board APIs and <code>send_alerts</code> uses SMTP. Some free plans only allow outbound connections to an approved list of sites, so confirm both work before committing to a host.</li>
-      <li><b>Where to look first:</b> PythonAnywhere (persistent disk, built-in scheduled tasks, supports Django), a small VPS, or a school-provided server. Check the free-plan limits on scheduled tasks and outbound sites before choosing one.</li>
-      <li><b>SQLite is plenty at this size.</b> It allows one writer at a time, which is fine for a few hundred requests a day plus one refresh at 6 am. Back up by copying <code>db.sqlite3</code>.</li>
-      <li><b>Prune the database.</b> Delete postings that disappear from their board and trim very long descriptions so the file stays small.</li>
-      <li><b>Email:</b> Gmail SMTP is the zero-cost option and the prototype already supports it. Resend's free plan (100 a day) delivers more reliably but needs a domain you own, which costs about $10 a year.</li>
-    </ul>
-  </section>
-
-  <section>
-    <p class="eyebrow">From prototype to final</p>
-    <h2>Where each prototype piece moves</h2>
-    <div class="tbl">
-      <table>
-        <thead><tr><th>Prototype</th><th>Goes to</th><th>Notes</th></tr></thead>
-        <tbody>
-          <tr><td>resume.py</td><td><span class="pill dev">device</span> pdf.js + mammoth.js</td><td>Parsing in the browser means the file is never uploaded.</td></tr>
-          <tr><td>search.py scoring</td><td><span class="pill dev">device</span> ranker.js</td><td>Port the TF-IDF and weighting logic to JavaScript.</td></tr>
-          <tr><td>search.py filtering</td><td><span class="pill srv">Django</span> views.py</td><td>Title and location filters run as ORM queries.</td></tr>
-          <tr><td>llm.py</td><td><span class="pill dev">device</span> ai.js</td><td>Calls the provider directly; Anthropic allows this with a browser-access header.</td></tr>
-          <tr><td>sources.py, enrich.py</td><td><span class="pill srv">Django</span> refresh_jobs command</td><td>Same fetch and enrich code; companies.json becomes a model edited in the admin.</td></tr>
-          <tr><td>db.py tables</td><td>split</td><td><code>jobs</code>, <code>board_cache</code> become models; everything else moves to IndexedDB.</td></tr>
-          <tr><td>alerts.py</td><td><span class="pill srv">Django</span> send_alerts command</td><td>Same matching logic, scoring by keywords and salary only; emails through SMTP.</td></tr>
-          <tr><td>export.py</td><td><span class="pill dev">device</span></td><td>"Export for any LLM" builds the files in the browser.</td></tr>
-          <tr><td>static/</td><td><span class="pill srv">Django</span> WhiteNoise</td><td>Served from Django's static folder. Add a manifest and service worker so it installs and works offline.</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section>
-    <p class="eyebrow">Trade-offs</p>
-    <h2>What device-first gives up</h2>
-    <ul class="plain">
-      <li><b>Alert emails rank without the resume.</b> The server never has the resume, so the email ranks by keywords and salary. Full fit ranking happens when the student opens the app.</li>
-      <li><b>Alert subscribers share some data.</b> The server holds their email and search terms. Keep that to opted-in students, delete on unsubscribe, and say so plainly in the app.</li>
-      <li><b>Sync between devices.</b> There are no accounts, so moving to a new laptop means exporting and importing a backup file.</li>
-      <li><b>Clearing browser data erases everything.</b> The app should prompt for a backup every so often.</li>
-      <li><b>API keys live in the browser.</b> Any script on the page could read them, so the app should load no third-party scripts or ads.</li>
-      <li><b>Keywords still reach the server.</b> To hide even those, the browser could download a daily snapshot of all postings and filter locally, at the cost of a larger first download.</li>
-    </ul>
   </section>
 </div>
