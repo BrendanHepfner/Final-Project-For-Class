@@ -123,7 +123,7 @@ td:nth-child(2) { white-space: nowrap; }
     </div>
     <div class="intro">
       <p class="eyebrow">Target architecture</p>
-      <p>Planned architecture for the UM Job Helper group project: Django on Cloud Run behind Firebase Hosting, with every piece of personal data kept on the student's own device. Adapted from the JobFinder prototype.</p>
+      <p>Planned architecture for the UM Job Helper group project: a single Django app that serves both the web app and the job API and stores postings in Django's built-in SQLite, with every piece of personal data kept on the student's own device. Adapted from the JobFinder prototype.</p>
     </div>
   </header>
 
@@ -187,7 +187,7 @@ td:nth-child(2) { white-space: nowrap; }
     <h2 style="margin-bottom:16px">Personal data stays on the device; the server only knows about jobs</h2>
     <figure>
       <div class="scroll">
-        <svg viewBox="0 0 1000 800" role="img" aria-label="UM Job Helper planned architecture. The student's browser runs the app as an installable web app and keeps resumes, profile, API keys, applications and saved searches in IndexedDB on the device. Firebase Hosting serves the app files. Django on Cloud Run only stores public job postings in Postgres and answers keyword searches. The only data leaving the device is the app download, search keywords and location, and, if the student turns AI on, resume text sent to the AI provider with their own key.">
+        <svg viewBox="0 0 1000 900" role="img" aria-label="UM Job Helper planned architecture. The student's browser runs the app as an installable web app and keeps resumes, profile, API keys, applications and saved searches in IndexedDB on the device. Django serves the app files, stores only public job postings in its built-in SQLite file, and answers keyword searches. The only data leaving the device is the app download, search keywords and location, and, if the student turns AI on, resume text sent to the AI provider with their own key.">
           <defs>
             <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk"/></marker>
             <marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk hot"/></marker>
@@ -252,66 +252,65 @@ td:nth-child(2) { white-space: nowrap; }
           <text class="t" x="880" y="644" text-anchor="middle">PUBLIC JOB FEEDS</text>
           <text class="s" x="880" y="662" text-anchor="middle">Greenhouse·Lever·Ashby…</text>
 
-          <!-- ============ CLOUD ============ -->
-          <rect class="zonebox" x="20" y="410" width="720" height="370" rx="14"/>
-          <text class="applbl" x="40" y="438">UM JOB HELPER CLOUD</text>
-          <text class="s" x="248" y="438">Google Cloud via Firebase · no accounts, no resumes</text>
+          <!-- ============ SERVER ============ -->
+          <rect class="zonebox" x="20" y="410" width="720" height="470" rx="14"/>
+          <text class="applbl" x="40" y="438">UM JOB HELPER SERVER</text>
+          <text class="s" x="300" y="826">Django web host (TBD) · no accounts, no resumes</text>
 
-          <rect class="bx" x="40" y="470" width="260" height="62" rx="8"/>
-          <text class="t" x="170" y="495" text-anchor="middle">FIREBASE HOSTING</text>
-          <text class="s" x="170" y="514" text-anchor="middle">CDN · HTML, JS, CSS, logo</text>
-
-          <rect class="app" x="340" y="460" width="380" height="300" rx="10"/>
+          <rect class="app" x="40" y="460" width="680" height="300" rx="10"/>
           <rect x="524" y="751" width="186" height="18" fill="var(--surface)"/>
-          <text class="t" x="700" y="765" text-anchor="end" style="fill:var(--maroon-ink)">DJANGO · CLOUD RUN</text>
+          <text class="t" x="700" y="765" text-anchor="end" style="fill:var(--maroon-ink)">DJANGO · WEB HOST</text>
 
-          <rect class="bx core" x="360" y="484" width="340" height="50" rx="8"/>
-          <text class="t" x="530" y="505" text-anchor="middle">URL DISPATCHER</text>
-          <text class="s" x="530" y="522" text-anchor="middle">urls.py · /api/jobs · /admin</text>
+          <rect class="bx core" x="60" y="484" width="640" height="50" rx="8"/>
+          <text class="t" x="380" y="505" text-anchor="middle">URL DISPATCHER</text>
+          <text class="s" x="380" y="522" text-anchor="middle">urls.py · / · /api/jobs · /admin</text>
 
-          <rect class="bx" x="360" y="566" width="140" height="54" rx="8"/>
-          <text class="t" x="430" y="589" text-anchor="middle">VIEWS</text>
-          <text class="s" x="430" y="606" text-anchor="middle">JSON, no cookies</text>
+          <rect class="bx" x="60" y="566" width="190" height="54" rx="8"/>
+          <text class="t" x="155" y="589" text-anchor="middle">VIEWS</text>
+          <text class="s" x="155" y="606" text-anchor="middle">JSON, no cookies</text>
 
-          <rect class="bx" x="560" y="566" width="140" height="54" rx="8"/>
-          <text class="t" x="630" y="589" text-anchor="middle">DJANGO ADMIN</text>
-          <text class="s" x="630" y="606" text-anchor="middle">team edits companies</text>
+          <rect class="bx" x="285" y="566" width="190" height="54" rx="8"/>
+          <text class="t" x="380" y="589" text-anchor="middle">STATIC FILES</text>
+          <text class="s" x="380" y="606" text-anchor="middle">WhiteNoise · HTML, JS, CSS</text>
 
-          <rect class="bx" x="360" y="660" width="140" height="80" rx="8"/>
-          <text class="t" x="430" y="686" text-anchor="middle">MODELS</text>
-          <text class="s" x="430" y="703" text-anchor="middle">Company</text>
-          <text class="s" x="430" y="717" text-anchor="middle">JobPosting</text>
-          <text class="s" x="430" y="731" text-anchor="middle">AlertSubscription</text>
+          <rect class="bx" x="510" y="566" width="190" height="54" rx="8"/>
+          <text class="t" x="605" y="589" text-anchor="middle">DJANGO ADMIN</text>
+          <text class="s" x="605" y="606" text-anchor="middle">team edits companies</text>
 
-          <rect class="bx" x="560" y="660" width="140" height="80" rx="8"/>
-          <text class="t" x="630" y="686" text-anchor="middle">DAILY RUN</text>
-          <text class="s" x="630" y="703" text-anchor="middle">refresh_jobs</text>
-          <text class="s" x="630" y="717" text-anchor="middle">then send_alerts</text>
-          <text class="s" x="630" y="731" text-anchor="middle">6 am · Scheduler</text>
+          <rect class="bx" x="60" y="660" width="190" height="80" rx="8"/>
+          <text class="t" x="155" y="686" text-anchor="middle">MODELS</text>
+          <text class="s" x="155" y="703" text-anchor="middle">Company</text>
+          <text class="s" x="155" y="717" text-anchor="middle">JobPosting</text>
+          <text class="s" x="155" y="731" text-anchor="middle">AlertSubscription</text>
 
-          <rect class="bx store" x="40" y="660" width="260" height="80" rx="8"/>
-          <text class="t" x="170" y="686" text-anchor="middle">POSTGRESQL</text>
-          <text class="s" x="170" y="704" text-anchor="middle">postings + alert subs</text>
-          <text class="s" x="170" y="719" text-anchor="middle">Neon free tier · 1 GB</text>
+          <rect class="bx" x="510" y="660" width="190" height="80" rx="8"/>
+          <text class="t" x="605" y="686" text-anchor="middle">DAILY RUN</text>
+          <text class="s" x="605" y="703" text-anchor="middle">refresh_jobs</text>
+          <text class="s" x="605" y="717" text-anchor="middle">then send_alerts</text>
+          <text class="s" x="605" y="731" text-anchor="middle">6 am · host task</text>
 
-          <!-- cloud edges -->
-          <line class="ln" x1="300" y1="508" x2="358" y2="508" marker-end="url(#ar)"/>
-          <text class="lbl" x="329" y="500" text-anchor="middle">/api/**</text>
-          <line class="ln" x1="430" y1="534" x2="430" y2="564" marker-end="url(#ar)"/>
-          <line class="ln" x1="630" y1="534" x2="630" y2="564" marker-end="url(#ar)"/>
-          <line class="ln" x1="430" y1="620" x2="430" y2="658" marker-end="url(#ar)"/>
-          <text class="lbl" x="438" y="644">ORM query</text>
-          <line class="ln" x1="558" y1="700" x2="502" y2="700" marker-start="url(#ar)" marker-end="url(#ar)"/>
-          <text class="lbl" x="530" y="692" text-anchor="middle">r / w</text>
-          <line class="ln" x1="358" y1="700" x2="302" y2="700" marker-start="url(#ar)" marker-end="url(#ar)"/>
-          <text class="lbl" x="330" y="692" text-anchor="middle">SQL</text>
+          <rect class="bx store" x="60" y="785" width="190" height="80" rx="8"/>
+          <text class="t" x="155" y="811" text-anchor="middle">SQLITE</text>
+          <text class="s" x="155" y="829" text-anchor="middle">db.sqlite3 · one file</text>
+          <text class="s" x="155" y="844" text-anchor="middle">postings + alert subs</text>
+
+          <!-- server edges -->
+          <line class="ln" x1="155" y1="534" x2="155" y2="564" marker-end="url(#ar)"/>
+          <line class="ln" x1="380" y1="534" x2="380" y2="564" marker-end="url(#ar)"/>
+          <line class="ln" x1="605" y1="534" x2="605" y2="564" marker-end="url(#ar)"/>
+          <line class="ln" x1="155" y1="620" x2="155" y2="658" marker-end="url(#ar)"/>
+          <text class="lbl" x="163" y="644">ORM query</text>
+          <line class="ln" x1="508" y1="700" x2="252" y2="700" marker-start="url(#ar)" marker-end="url(#ar)"/>
+          <text class="lbl" x="380" y="692" text-anchor="middle">r / w</text>
+          <line class="ln" x1="155" y1="742" x2="155" y2="783" marker-start="url(#ar)" marker-end="url(#ar)"/>
+          <text class="lbl" x="163" y="777">SQL</text>
           <line class="ln" x1="778" y1="649" x2="702" y2="682" marker-end="url(#ar)"/>
           <text class="lbl" x="742" y="706">HTTPS fetch</text>
 
           <!-- crossing edges -->
-          <line class="ln hot" x1="170" y1="470" x2="170" y2="352" marker-end="url(#arh)"/>
-          <text class="lbl hot" x="178" y="392">app files, once;</text>
-          <text class="lbl hot" x="178" y="404">cached for offline</text>
+          <line class="ln hot" x1="300" y1="482" x2="300" y2="352" marker-end="url(#arh)"/>
+          <text class="lbl hot" x="292" y="392" text-anchor="end">app files, once;</text>
+          <text class="lbl hot" x="292" y="404" text-anchor="end">cached for offline</text>
           <line class="ln hot" x1="450" y1="140" x2="450" y2="482" marker-end="url(#arh)"/>
           <text class="lbl hot" x="442" y="392" text-anchor="end">keywords + location</text>
           <text class="lbl hot" x="442" y="404" text-anchor="end">only (no resume)</text>
@@ -368,7 +367,7 @@ td:nth-child(2) { white-space: nowrap; }
     <p class="eyebrow">One search, step by step</p>
     <h2>What happens when a student clicks Search</h2>
     <ol class="steps">
-      <li><span>The browser sends <code>GET /api/jobs?q=…&amp;loc=…</code>. Firebase Hosting passes <code>/api/**</code> through to Django on Cloud Run.</span></li>
+      <li><span>The browser sends <code>GET /api/jobs?q=…&amp;loc=…</code> to Django, the same server that delivered the app files.</span></li>
       <li><span>Django filters <code>JobPosting</code> rows by title and location and returns a few hundred candidates as JSON. The request carries no cookie or user id.</span></li>
       <li><span>The ranker in the browser scores each candidate against the resume profile in IndexedDB: 60% resume fit, 30% keyword match, 10% salary.</span></li>
       <li><span>If the student added an API key, the top 30 go to Claude or OpenAI from the browser for a 0–100 fit score, cached locally.</span></li>
@@ -382,35 +381,36 @@ td:nth-child(2) { white-space: nowrap; }
     <ol class="steps">
       <li><span>On a saved search, the student clicks "Email me new matches" and enters an address. The browser sends only the address and the search terms (keywords, location, level, remote).</span></li>
       <li><span>Django stores an <code>AlertSubscription</code> and emails a confirmation link. Nothing is sent until the student clicks it, so nobody can sign up someone else's address.</span></li>
-      <li><span>Every morning at 6 am, Cloud Scheduler triggers the daily run: <code>refresh_jobs</code> pulls fresh postings, then <code>send_alerts</code> finds postings that are new since the last email for each subscription.</span></li>
+      <li><span>Every morning at 6 am, a scheduled task on the host triggers the daily run: <code>refresh_jobs</code> pulls fresh postings, then <code>send_alerts</code> finds postings that are new since the last email for each subscription.</span></li>
       <li><span>Each student gets one digest with up to 15 new matches, ranked by keyword match and salary. "Open in UM Job Helper" ranks them against the resume on the device.</span></li>
       <li><span>Every email has a one-click unsubscribe link carrying a random token. Unsubscribing deletes the row entirely. No passwords or accounts are involved.</span></li>
     </ol>
   </section>
 
   <section>
-    <p class="eyebrow">Cost</p>
-    <h2>$0 a month for a couple dozen students</h2>
-    <p style="margin-top:8px">Every piece fits inside a free tier with a lot of room to spare. Firebase Hosting can't run Django itself, so it forwards <code>/api/**</code> to a Cloud Run container on the same domain.</p>
+    <p class="eyebrow">Cost and hosting</p>
+    <h2>The only possible cost is the machine it runs on</h2>
+    <p style="margin-top:8px">Django serves the app files itself through WhiteNoise and keeps everything in its built-in SQLite file, so there is no separate static host, database service or paid add-on. Where the app runs hasn't been decided yet.</p>
     <div class="tbl">
       <table>
         <thead><tr><th>Piece</th><th>Service</th><th>Free allowance</th><th>Expected use</th></tr></thead>
         <tbody>
-          <tr><td>App files</td><td>Firebase Hosting</td><td>10 GB stored, 360 MB/day transfer</td><td>~1 MB per new install</td></tr>
-          <tr><td>Django API</td><td>Cloud Run</td><td>2M requests, 180k vCPU-seconds a month</td><td>~20k requests a month</td></tr>
-          <tr><td>Daily run</td><td>Cloud Scheduler</td><td>3 jobs per billing account</td><td>1 job</td></tr>
-          <tr><td>Database</td><td>Neon Postgres</td><td>1 GB storage, 100 compute-hours a month</td><td>~200 MB if closed jobs are pruned</td></tr>
+          <tr><td>App files</td><td>Django + WhiteNoise</td><td>Part of the Django app</td><td>~1 MB per new install</td></tr>
+          <tr><td>Django app + API</td><td>Web host (TBD)</td><td>Depends on the host</td><td>~20k requests a month</td></tr>
+          <tr><td>Database</td><td>SQLite (Django default)</td><td>Just a file, nothing to sign up for</td><td>~200 MB if closed jobs are pruned</td></tr>
+          <tr><td>Daily run</td><td>Host scheduler (cron or scheduled task)</td><td>Included on most hosts</td><td>1 job</td></tr>
           <tr><td>Email</td><td>Team Gmail + app password</td><td>about 500 recipients a day</td><td>~25 a day</td></tr>
-          <tr><td>Domain</td><td><code>*.web.app</code></td><td>included with Firebase</td><td>no domain purchase</td></tr>
+          <tr><td>Domain</td><td>Host-provided subdomain</td><td>Usually included</td><td>no domain purchase</td></tr>
         </tbody>
       </table>
     </div>
     <ul class="plain">
-      <li><b>A card is still required.</b> Cloud Run needs a billing account, which moves the Firebase project to the Blaze plan. Usage inside the free tier costs nothing. Set a $1 budget alert so you hear about any charge right away. Alerts warn but don't stop spending.</li>
-      <li><b>Keep Cloud Run at zero minimum instances</b> and in a US region such as <code>us-central1</code>. One always-on instance would leave the free tier.</li>
-      <li><b>Prune the database.</b> Delete postings that disappear from their board and trim very long descriptions to stay well under 1 GB.</li>
+      <li><b>Pick a host with a persistent disk.</b> SQLite is one file, so the host has to keep files between restarts. Container platforms that reset the disk on every deploy or restart would quietly wipe the database.</li>
+      <li><b>Check outbound access.</b> <code>refresh_jobs</code> calls the job-board APIs and <code>send_alerts</code> uses SMTP. Some free plans only allow outbound connections to an approved list of sites, so confirm both work before committing to a host.</li>
+      <li><b>Where to look first:</b> PythonAnywhere (persistent disk, built-in scheduled tasks, supports Django), a small VPS, or a school-provided server. Check the free-plan limits on scheduled tasks and outbound sites before choosing one.</li>
+      <li><b>SQLite is plenty at this size.</b> It allows one writer at a time, which is fine for a few hundred requests a day plus one refresh at 6 am. Back up by copying <code>db.sqlite3</code>.</li>
+      <li><b>Prune the database.</b> Delete postings that disappear from their board and trim very long descriptions so the file stays small.</li>
       <li><b>Email:</b> Gmail SMTP is the zero-cost option and the prototype already supports it. Resend's free plan (100 a day) delivers more reliably but needs a domain you own, which costs about $10 a year.</li>
-      <li><b>No card at all:</b> run the daily job in GitHub Actions instead of Cloud Scheduler, and host Django on a free host such as PythonAnywhere. That's workable but slower and more limited than Cloud Run.</li>
     </ul>
   </section>
 
@@ -429,7 +429,7 @@ td:nth-child(2) { white-space: nowrap; }
           <tr><td>db.py tables</td><td>split</td><td><code>jobs</code>, <code>board_cache</code> become models; everything else moves to IndexedDB.</td></tr>
           <tr><td>alerts.py</td><td><span class="pill srv">Django</span> send_alerts command</td><td>Same matching logic, scoring by keywords and salary only; emails through SMTP.</td></tr>
           <tr><td>export.py</td><td><span class="pill dev">device</span></td><td>"Export for any LLM" builds the files in the browser.</td></tr>
-          <tr><td>static/</td><td><span class="pill srv">Firebase</span> Hosting</td><td>Add a manifest and service worker so it installs and works offline.</td></tr>
+          <tr><td>static/</td><td><span class="pill srv">Django</span> WhiteNoise</td><td>Served from Django's static folder. Add a manifest and service worker so it installs and works offline.</td></tr>
         </tbody>
       </table>
     </div>
