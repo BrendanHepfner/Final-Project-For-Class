@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     # Our apps
     "accounts",
     "jobfinder",
+    "documents",
 ]
 
 MIDDLEWARE = [
