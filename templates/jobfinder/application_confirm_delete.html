@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <h1>Remove from My Tracker?</h1>
+  <p>{{ application.job.title }} at {{ application.job.company }}</p>
+  <form method="post">
+    {% csrf_token %}
+    <button type="submit">Yes, remove</button>
+    <a href="{% url 'jobfinder:tracker' %}">Cancel</a>
+  </form>
+{% endblock %}

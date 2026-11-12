@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}My Tracker | UM Job Helper{% endblock %}
+
+{% block content %}
+  <h1>My Tracker</h1>
+  {% if applications %}
+    <table>
+      <thead>
+        <tr><th>Job</th><th>Company</th><th>Status</th><th>Notes</th><th>Saved</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for app in applications %}
+          <tr>
+            <td><a href="{{ app.job.get_absolute_url }}">{{ app.job.title }}</a></td>
+            <td>{{ app.job.company }}</td>
+            <td>{{ app.get_status_display }}</td>
+            <td>{{ app.notes|truncatewords:12 }}</td>
+            <td>{{ app.date_added|date:"M j, Y" }}</td>
+            <td>
+              <a href="{% url 'jobfinder:application_edit' app.pk %}">Edit</a>
+              <a href="{% url 'jobfinder:application_delete' app.pk %}">Remove</a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>You haven't saved any jobs yet. <a href="{% url 'jobfinder:home' %}">Search postings</a>.</p>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+
+{% block title %}{{ job.title }} | UM Job Helper{% endblock %}
+
+{% block content %}
+  <h1>{{ job.title }}</h1>
+  <p>
+    {{ job.company }}{% if job.location %} &middot; {{ job.location }}{% endif %}
+    &middot; {{ job.get_job_type_display }}
+    {% if job.date_posted %}&middot; Posted {{ job.date_posted }}{% endif %}
+  </p>
+  {% if not job.is_active %}<p><em>This posting is no longer listed on its job board.</em></p>{% endif %}
+
+  <p><a href="{{ job.apply_url }}" target="_blank" rel="noopener">Apply on company site</a></p>
+
+  {% if user.is_authenticated %}
+    {% if saved %}
+      <p>In <a href="{% url 'jobfinder:tracker' %}">My Tracker</a>.</p>
+    {% else %}
+      <form method="post" action="{% url 'jobfinder:save_job' job.pk %}">
+        {% csrf_token %}
+        <button type="submit">Save to My Tracker</button>
+      </form>
+    {% endif %}
+  {% else %}
+    <p><a href="{% url 'login' %}?next={{ request.path }}">Log in</a> to save this job.</p>
+  {% endif %}
+
+  <div>{{ job.description|linebreaks }}</div>
+  <p><a href="{% url 'jobfinder:home' %}">&larr; Back to search</a></p>
+{% endblock %}
