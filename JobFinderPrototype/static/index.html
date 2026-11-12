@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JobFinder</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Job<span>Finder</span></div>
+  <nav id="tabs">
+    <button data-tab="search" class="active">Search</button>
+    <button data-tab="alerts">Alerts <span id="alertBadge" class="badge hidden">0</span></button>
+    <button data-tab="tracker">Tracker</button>
+    <button data-tab="kit">Apply Kit</button>
+    <button data-tab="resumes">Resumes</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+  <div id="llmStatus" class="pill"></div>
+</header>
+
+<main>
+<!-- ============================== SEARCH ============================== -->
+<section id="tab-search" class="tab active">
+  <form id="searchForm" class="card form-grid">
+    <label class="span2">Job title keywords <em>*</em>
+      <input name="title_keywords" required placeholder="e.g. software engineer, autonomy engineer, robotics intern">
+      <small>Comma-separated. A posting matches if its title contains every word of any phrase.</small>
+    </label>
+    <label class="span2">Description keywords
+      <input name="description_keywords" placeholder="e.g. C++, ROS, computer vision">
+    </label>
+    <label>Locations
+      <input name="locations" placeholder="Remote, Seattle, CA, Bay Area, DC">
+    </label>
+    <label>Minimum salary ($/yr)
+      <input name="min_salary" type="number" min="0" step="5000" placeholder="e.g. 90000">
+    </label>
+    <label>Max years of experience required
+      <input name="max_yoe" type="number" min="0" max="20" step="1" placeholder="e.g. 2">
+    </label>
+    <label>Your highest degree
+      <select name="degree">
+        <option value="">Don't filter</option>
+        <option value="none">No degree</option>
+        <option value="associate">Associate's</option>
+        <option value="bachelor">Bachelor's</option>
+        <option value="master">Master's</option>
+        <option value="phd">PhD</option>
+      </select>
+      <small>Hides jobs that require a higher degree.</small>
+    </label>
+    <label>Limit
+      <input name="limit" type="number" min="1" max="200" value="20">
+    </label>
+    <label>Resume to match against
+      <select name="resume_id" id="searchResume"></select>
+    </label>
+    <fieldset class="span2">
+      <legend>Job type</legend>
+      <label class="check"><input type="checkbox" name="employment_types" value="full-time" checked> Full-time</label>
+      <label class="check"><input type="checkbox" name="employment_types" value="part-time"> Part-time</label>
+      <label class="check"><input type="checkbox" name="employment_types" value="internship" checked> Internship</label>
+      <label class="check"><input type="checkbox" name="employment_types" value="contract"> Contract</label>
+      <span class="sep"></span>
+      <label class="check"><input type="checkbox" name="entry_level" checked> Entry level only</label>
+      <label class="check"><input type="checkbox" name="use_llm" checked> Use LLM for fit scores</label>
+    </fieldset>
+    <fieldset class="span4">
+      <legend>Industry <small>(inferred from company; leave all unchecked for any)</small></legend>
+      <div id="industryBoxes" class="checks"></div>
+    </fieldset>
+    <div class="span4 actions">
+      <button type="submit" class="primary" id="searchBtn">Search</button>
+      <button type="button" id="saveSearchBtn">Save as alert</button>
+      <button type="button" id="exportBtn" disabled>Export for any LLM</button>
+      <span id="searchProgress" class="muted"></span>
+    </div>
+  </form>
+  <div id="searchSummary" class="muted"></div>
+  <div id="results"></div>
+</section>
+
+<!-- ============================== ALERTS ============================== -->
+<section id="tab-alerts" class="tab">
+  <div class="card">
+    <div class="row-between"><h2>New matches</h2><button id="markAllSeen">Mark all seen</button></div>
+    <div id="alertList"></div>
+  </div>
+  <div class="card">
+    <h2>Saved searches</h2>
+    <p class="muted">Saved searches re-run automatically while JobFinder is open. To check even when it's
+      closed, schedule <code>run_alerts.bat</code> in Windows Task Scheduler (see README).</p>
+    <div id="savedList"></div>
+  </div>
+</section>
+
+<!-- ============================== TRACKER ============================== -->
+<section id="tab-tracker" class="tab">
+  <div class="card">
+    <h2>Applications</h2>
+    <div id="trackerList"></div>
+  </div>
+</section>
+
+<!-- ============================== APPLY KIT ============================== -->
+<section id="tab-kit" class="tab">
+  <div class="kit-grid">
+    <div class="card">
+      <div class="row-between">
+        <h2>Personal info</h2>
+        <button id="savePersonal" class="primary small">Save</button>
+      </div>
+      <div id="personalFields" class="copy-list"></div>
+    </div>
+    <div class="card">
+      <div class="row-between">
+        <h2>From resume</h2>
+        <select id="kitResume"></select>
+      </div>
+      <div id="kitResumeBody"></div>
+    </div>
+    <div class="card">
+      <div class="row-between"><h2>Saved answers</h2><button id="addAnswer" class="small">+ Add</button></div>
+      <div id="answersList" class="copy-list"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== RESUMES ============================== -->
+<section id="tab-resumes" class="tab">
+  <form id="uploadForm" class="card row-wrap">
+    <h2 class="grow">Upload a resume</h2>
+    <input type="text" name="name" placeholder="Label, e.g. 'SWE' or 'Sales'">
+    <input type="file" name="file" accept=".pdf,.docx,.txt,.md" required>
+    <button class="primary" type="submit">Upload &amp; parse</button>
+    <span id="uploadStatus" class="muted"></span>
+  </form>
+  <div id="resumeList"></div>
+</section>
+
+<!-- ============================== SETTINGS ============================== -->
+<section id="tab-settings" class="tab">
+  <form id="settingsForm">
+    <div class="card form-grid">
+      <h2 class="span4">AI provider</h2>
+      <p class="span4 muted">Optional. With a key, JobFinder parses resumes and rates your fit for each job. Without one,
+        it uses built-in heuristics, and you can export a folder to hand to any chatbot.</p>
+      <label>Provider
+        <select name="llm_provider">
+          <option value="none">None (heuristics + export)</option>
+          <option value="anthropic">Claude (Anthropic)</option>
+          <option value="openai">ChatGPT (OpenAI)</option>
+        </select>
+      </label>
+      <label>Anthropic API key <input name="anthropic_api_key" type="password" autocomplete="off"></label>
+      <label>Claude model <input name="anthropic_model"></label>
+      <span></span>
+      <span></span>
+      <label>OpenAI API key <input name="openai_api_key" type="password" autocomplete="off"></label>
+      <label>OpenAI model <input name="openai_model"></label>
+      <label>Jobs rated by LLM per search <input name="llm_rank_top_k" type="number" min="5" max="100"></label>
+    </div>
+    <div class="card form-grid">
+      <h2 class="span4">Ranking weights</h2>
+      <label>Resume fit <input name="weight_resume" type="number" step="0.05" min="0" max="1"></label>
+      <label>Keyword match <input name="weight_keyword" type="number" step="0.05" min="0" max="1"></label>
+      <label>Salary <input name="weight_salary" type="number" step="0.05" min="0" max="1"></label>
+    </div>
+    <div class="card form-grid">
+      <h2 class="span4">Extra job sources (optional, free keys)</h2>
+      <p class="span4 muted">Company boards (Greenhouse/Lever/Ashby) and Remotive work with no setup. These add
+        more coverage:
+        <a href="https://developer.adzuna.com/" target="_blank">Adzuna</a>,
+        <a href="https://developer.usajobs.gov/apirequest/" target="_blank">USAJobs</a> (government and defense civilian),
+        <a href="https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch" target="_blank">JSearch</a> (Google for Jobs:
+        LinkedIn/Indeed listings, free tier).</p>
+      <label>Adzuna app ID <input name="adzuna_app_id"></label>
+      <label>Adzuna app key <input name="adzuna_app_key" type="password" autocomplete="off"></label>
+      <label>USAJobs API key <input name="usajobs_api_key" type="password" autocomplete="off"></label>
+      <label>USAJobs email <input name="usajobs_email" type="email"></label>
+      <label>JSearch (RapidAPI) key <input name="jsearch_api_key" type="password" autocomplete="off"></label>
+      <label>Remotive
+        <select name="enable_remotive"><option value="1">On</option><option value="0">Off</option></select>
+      </label>
+    </div>
+    <div class="card form-grid">
+      <h2 class="span4">Alerts</h2>
+      <label>Check every (minutes) <input name="alert_check_minutes" type="number" min="5"></label>
+      <label>Email alerts to <input name="alert_email_to" type="email" placeholder="optional"></label>
+      <label>SMTP host <input name="smtp_host" placeholder="smtp.gmail.com"></label>
+      <label>SMTP port <input name="smtp_port" type="number"></label>
+      <label>SMTP user <input name="smtp_user"></label>
+      <label>SMTP password <input name="smtp_password" type="password" autocomplete="off">
+        <small>For Gmail, use an app password.</small></label>
+    </div>
+    <div class="actions">
+      <button class="primary" type="submit">Save settings</button>
+      <span id="settingsStatus" class="muted"></span>
+    </div>
+  </form>
+  <div class="card">
+    <div class="row-between"><h2>Company boards</h2><button id="refreshBoards">Refresh now</button></div>
+    <p class="muted" id="boardSummary"></p>
+    <p class="muted">Add companies by editing <code>app/companies.json</code> (Greenhouse, Lever, or Ashby board slug).</p>
+  </div>
+</section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<dialog id="modal"><div id="modalBody"></div><div class="actions"><button id="modalClose">Close</button></div></dialog>
+<script src="/app.js"></script>
+</body>
+</html>
