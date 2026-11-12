@@ -1,0 +1,12 @@
+<Sprint 1>
+Hey guys, here's what i'm thinking for this sprint. If anyone has any suggestions just let me know.
+
+Brendan: setup the Django framework according to the diagram Thomas prepared for the presentation. See if you can get Github pages set up, even if it's just blank for now. Make sure to include all of the views and templates we will need, but don't worry about styling or implementation.
+
+Thomas: Create the basic user interface and style it. We don't need anything crazy just yet, but feel free to style it however you'd like. At least style the login page, home page, and user information page (holds their resumes and other personal information). Add the necessary buttons to switch between tabs or whatever else you might find important.
+
+Jace: Implement the user information storage and account/login functionality. We at least need to be able to store user resumes as PDFs and their personal information as plain text. *** Also, see if you can get UM's Claude API key prepared, but DO NOT push it to Github. We'll have to figure out a way to serve the API key without it being visible on Github; see if you can find a way to do this, but it's not super important as of right now.
+
+Everyone: feel free to make any decisions along the way however you see fit. Just make sure to notify everyone of any important decisions you make, either through the text chat or through descriptive pull requests on Github.
+
+Just to keep in the spirit of Scrum, do not push to main unless it is a very small change. Create a Github branch, push to your own branch and open a pull request. I will review and commit pull requests daily and deal with any merge conflicts that might come up. If something is urgent, just text the chat and I can get it committed, otherwise i'll be checking for pull requests intermittently throughout the day. If I don't respond soon enough feel free to commit the pull request yourself, but just make sure everything goes through a pull request, not pushed directly to main.
