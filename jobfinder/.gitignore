@@ -1,0 +1,5 @@
+# Personal data: resumes, API keys, database. Never commit or share this folder.
+data/
+.venv/
+__pycache__/
+*.pyc
