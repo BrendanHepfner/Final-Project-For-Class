@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+
+{% block content %}
+  <h1>Edit: {{ application.job.title }}</h1>
+  <p>{{ application.job.company }}</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">Save</button>
+    <a href="{% url 'jobfinder:tracker' %}">Cancel</a>
+  </form>
+{% endblock %}
