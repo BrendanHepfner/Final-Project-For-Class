@@ -62,7 +62,7 @@
   <script>
   document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea").forEach(el => el.classList.add("form-control"));
   document.querySelectorAll("select").forEach(el => el.classList.add("form-select"));
-  document.querySelectorAll("label").forEach(el => el.classList.add("form-label"));
+  document.querySelectorAll("label:not(.form-check-label)").forEach(el => el.classList.add("form-label"));
 </script>
 </body>
 </html>
