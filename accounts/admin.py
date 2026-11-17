@@ -10,6 +10,16 @@ class CustomUserAdmin(UserAdmin):
     form = CustomUserChangeForm
     model = CustomUser
     list_display = ["username", "email", "is_staff"]
+    fieldsets = UserAdmin.fieldsets + (
+        ("Personal info", {"fields": ("date_of_birth", "phone_number", "city", "state")}),
+        ("Links", {"fields": ("linkedin_url", "github_url", "portfolio_url")}),
+        ("Education", {"fields": ("school", "degree", "major", "graduation_year")}),
+        (
+            "Work",
+            {"fields": ("current_job_title", "years_of_experience", "summary", "skills")},
+        ),
+        ("Resume", {"fields": ("resume", "resume_text", "resume_uploaded_at")}),
+    )
 
 
 admin.site.register(CustomUser, CustomUserAdmin)

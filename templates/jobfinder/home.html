@@ -1,22 +1,18 @@
 {% extends "base.html" %}
 
 {% block content %}
-  <h1>Find a job</h1>
-  <form method="get">
-    {{ form.as_p }}
-    <button type="submit">Search</button>
-  </form>
-
-  <h2>{{ jobs|length }} posting{{ jobs|length|pluralize }}</h2>
-  <ul>
-    {% for job in jobs %}
-      <li>
-        <a href="{{ job.get_absolute_url }}">{{ job.title }}</a>
-        &mdash; {{ job.company }}{% if job.location %}, {{ job.location }}{% endif %}
-        ({{ job.get_job_type_display }})
-      </li>
-    {% empty %}
-      <li>No postings match your search.</li>
-    {% endfor %}
-  </ul>
+  <div class="text-center py-5">
+    <h1 class="display-5 fw-bold">One place to find jobs and track applying</h1>
+    <p class="lead">UM Job Helper lets UM students search postings, save the ones they like, and follow each application.</p>
+    {% if user.is_authenticated %}
+      <a class="btn btn-primary btn-lg" href="{% url 'jobfinder:tracker' %}">Saved Jobs</a>
+    {% else %}
+      <a class="btn btn-primary btn-lg" href="{% url 'signup' %}">Sign up</a>
+    {% endif %}
+  </div>
+  <div class="row g-3">
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><h2 class="h5">Search</h2><p class="mb-0">Browse postings by keyword, location and job type.</p></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><h2 class="h5">Save</h2><p class="mb-0">Keep the jobs you like in one place.</p></div></div></div>
+    <div class="col-md-4"><div class="card h-100"><div class="card-body"><h2 class="h5">Track</h2><p class="mb-0">Follow each application from Saved to Offer.</p></div></div></div>
+  </div>
 {% endblock %}
