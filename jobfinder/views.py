@@ -9,7 +9,12 @@ from .models import Application, JobPosting
 
 
 def home(request):
-    """/ - list active postings, filtered by keyword, location and job type."""
+    """/ - the homepage."""
+    return render(request, "jobfinder/home.html")
+
+
+def search_jobs(request):
+    """/search/ - list active postings, filtered by keyword, location and job type."""
     form = JobSearchForm(request.GET or None)
     jobs = JobPosting.objects.filter(is_active=True)
 
@@ -26,7 +31,7 @@ def home(request):
         if job_type:
             jobs = jobs.filter(job_type=job_type)
 
-    return render(request, "jobfinder/home.html", {"form": form, "jobs": jobs})
+    return render(request, "jobfinder/search_jobs.html", {"form": form, "jobs": jobs})
 
 
 def job_detail(request, pk):

@@ -1,22 +1,6 @@
 {% extends "base.html" %}
 
+{# Placeholder homepage. Replace this with the real design. #}
 {% block content %}
-  <h1>Find a job</h1>
-  <form method="get">
-    {{ form.as_p }}
-    <button type="submit">Search</button>
-  </form>
-
-  <h2>{{ jobs|length }} posting{{ jobs|length|pluralize }}</h2>
-  <ul>
-    {% for job in jobs %}
-      <li>
-        <a href="{{ job.get_absolute_url }}">{{ job.title }}</a>
-        &mdash; {{ job.company }}{% if job.location %}, {{ job.location }}{% endif %}
-        ({{ job.get_job_type_display }})
-      </li>
-    {% empty %}
-      <li>No postings match your search.</li>
-    {% endfor %}
-  </ul>
+  <h1>UM Job Helper</h1>
 {% endblock %}
