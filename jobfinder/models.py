@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
+from django.utils import timezone
 
 
 class JobPosting(models.Model):
@@ -12,20 +13,33 @@ class JobPosting(models.Model):
         INTERNSHIP = "internship", "Internship"
         CONTRACT = "contract", "Contract"
 
+    class WorkArrangement(models.TextChoices):
+        ON_SITE = "on_site", "On-site"
+        REMOTE = "remote", "Remote"
+        HYBRID = "hybrid", "Hybrid"
+
     title = models.CharField(max_length=200)
     company = models.CharField(max_length=200)
     location = models.CharField(max_length=200, blank=True)
     job_type = models.CharField(
         max_length=20, choices=JobType.choices, default=JobType.FULL_TIME
     )
+    work_arrangement = models.CharField(
+        "On-site / Remote",
+        max_length=10,
+        choices=WorkArrangement.choices,
+        default=WorkArrangement.ON_SITE,
+    )
     description = models.TextField(blank=True)
     apply_url = models.URLField(max_length=500)
     date_posted = models.DateField(null=True, blank=True)
+    # Last day to apply. Blank means no known deadline.
+    expires_at = models.DateField(null=True, blank=True)
     # ID of the job on its board (e.g. "greenhouse:discord:12345").
     # Blank for postings the team adds by hand.
     external_id = models.CharField(max_length=200, unique=True, null=True, blank=True)
     # False hides the posting from search without deleting it,
-    # so students keep it in My Tracker.
+    # so students keep it in Saved Jobs.
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -37,9 +51,21 @@ class JobPosting(models.Model):
     def get_absolute_url(self):
         return reverse("jobfinder:job_detail", args=[self.pk])
 
+    @property
+    def is_expired(self):
+        """True once the expiry date has passed. A posting stays open through its expiry date."""
+        return self.expires_at is not None and self.expires_at < timezone.localdate()
+
+    @property
+    def days_left(self):
+        """Days until the posting expires: None with no expiry date, negative once expired."""
+        if self.expires_at is None:
+            return None
+        return (self.expires_at - timezone.localdate()).days
+
 
 class Application(models.Model):
-    """One row each time a student saves a job to My Tracker."""
+    """One row each time a student saves a job."""
 
     class Status(models.TextChoices):
         SAVED = "saved", "Saved"

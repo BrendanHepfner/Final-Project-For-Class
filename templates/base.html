@@ -1,38 +1,68 @@
+{% load static %}
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <title>{% block title %}UM Job Helper{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
 <body>
   <header>
-    <nav>
-      <a href="{% url 'jobfinder:home' %}"><strong>UM Job Helper</strong></a>
-      <a href="{% url 'jobfinder:search_jobs' %}">Search jobs</a>
-      {% if user.is_authenticated %}
-        <a href="{% url 'jobfinder:tracker' %}">My Tracker</a>
-        <a href="{% url 'jobfinder:user_information' %}">My Information</a>
-        <span>Hi, {{ user.username }}</span>
-        <form method="post" action="{% url 'logout' %}" style="display:inline">
-          {% csrf_token %}
-          <button type="submit">Log out</button>
-        </form>
-      {% else %}
-        <a href="{% url 'login' %}">Log in</a>
-        <a href="{% url 'signup' %}">Sign up</a>
-      {% endif %}
-    </nav>
-  </header>
+  <nav class="navbar navbar-dark bg-primary">
+    <div class="container">
+      <div class="d-flex align-items-center gap-2">
+        <a class="navbar-brand fw-bold me-2" href="{% url 'jobfinder:home' %}">UM Job Helper</a>
+        <a class="nav-icon {% if request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'jobfinder:home' %}" aria-label="Home" title="Home"><i class="bi bi-house-fill"></i></a>
+        <a class="nav-icon {% if request.resolver_match.url_name == 'search_jobs' %}active{% endif %}" href="{% url 'jobfinder:search_jobs' %}" aria-label="Search jobs" title="Search jobs"><i class="bi bi-search"></i></a>
+      </div>
+      <div class="d-flex align-items-center gap-2 text-white">
+        {% if user.is_authenticated %}
+          <span>Hi, {{ user.username }}</span>
+          <div class="dropdown">
+            <button class="btn btn-outline-light" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu">
+              <i class="bi bi-list fs-5"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><a class="dropdown-item {% if request.resolver_match.url_name == 'user_information' %}active{% endif %}" href="{% url 'jobfinder:user_information' %}">My Information</a></li>
+              <li><a class="dropdown-item {% if request.resolver_match.url_name in 'tracker application_edit application_delete' %}active{% endif %}" href="{% url 'jobfinder:tracker' %}">Saved Jobs</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li>
+                <form method="post" action="{% url 'logout' %}" class="m-0">
+                  {% csrf_token %}
+                  <button type="submit" class="dropdown-item">Log out</button>
+                </form>
+              </li>
+            </ul>
+          </div>
+        {% else %}
+          <a class="btn btn-outline-light" href="{% url 'login' %}">Log in</a>
+          <a class="btn btn-light" href="{% url 'signup' %}">Sign up</a>
+        {% endif %}
+      </div>
+    </div>
+  </nav>
+</header>
 
   {% if messages %}
-    <ul class="messages">
-      {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
-    </ul>
-  {% endif %}
+  <div class="container mt-3">
+    {% for message in messages %}
+      <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+    {% endfor %}
+  </div>
+{% endif %}
 
-  <main>
+  <main class="container py-4">
     {% block content %}{% endblock %}
   </main>
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+  document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea").forEach(el => el.classList.add("form-control"));
+  document.querySelectorAll("select").forEach(el => el.classList.add("form-select"));
+  document.querySelectorAll("label:not(.form-check-label)").forEach(el => el.classList.add("form-label"));
+</script>
 </body>
 </html>
