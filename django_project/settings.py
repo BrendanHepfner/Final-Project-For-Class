@@ -120,6 +120,8 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+STATICFILES_DIRS = [BASE_DIR / "static"]
+
 
 # Accounts (custom user model in the accounts app + Django's built-in auth views)
 AUTH_USER_MODEL = "accounts.CustomUser"
