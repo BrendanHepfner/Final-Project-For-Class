@@ -47,13 +47,13 @@ def job_detail(request, pk):
 @login_required
 @require_POST
 def save_job(request, pk):
-    """POST /jobs/<pk>/save/ - add a posting to My Tracker."""
+    """POST /jobs/<pk>/save/ - add a posting to Saved Jobs."""
     job = get_object_or_404(JobPosting, pk=pk)
     _, created = Application.objects.get_or_create(user=request.user, job=job)
     if created:
-        messages.success(request, f"Saved {job.title} to My Tracker.")
+        messages.success(request, f"{job.title} saved.")
     else:
-        messages.info(request, "That job is already in My Tracker.")
+        messages.info(request, "That job is already saved.")
     return redirect("jobfinder:tracker")
 
 
@@ -88,11 +88,11 @@ def application_edit(request, pk):
 
 @login_required
 def application_delete(request, pk):
-    """/tracker/<pk>/delete/ - confirm, then remove from My Tracker."""
+    """/tracker/<pk>/delete/ - confirm, then remove from Saved Jobs."""
     application = get_object_or_404(Application, pk=pk, user=request.user)
     if request.method == "POST":
         application.delete()
-        messages.success(request, "Removed from My Tracker.")
+        messages.success(request, "Removed from Saved Jobs.")
         return redirect("jobfinder:tracker")
     return render(
         request, "jobfinder/application_confirm_delete.html", {"application": application}

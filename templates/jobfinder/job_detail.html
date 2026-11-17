@@ -15,11 +15,11 @@
 
   {% if user.is_authenticated %}
     {% if saved %}
-      <p>In <a href="{% url 'jobfinder:tracker' %}">My Tracker</a>.</p>
+      <p>This job is saved. <a href="{% url 'jobfinder:tracker' %}">View saved jobs</a>.</p>
     {% else %}
       <form method="post" action="{% url 'jobfinder:save_job' job.pk %}">
         {% csrf_token %}
-        <button type="submit">Save to My Tracker</button>
+        <button type="submit">Save job</button>
       </form>
     {% endif %}
   {% else %}
