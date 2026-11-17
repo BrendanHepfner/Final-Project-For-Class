@@ -6,6 +6,7 @@ app_name = "jobfinder"
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("search/", views.search_jobs, name="search_jobs"),
     path("jobs/<int:pk>/", views.job_detail, name="job_detail"),
     path("jobs/<int:pk>/save/", views.save_job, name="save_job"),
     path("tracker/", views.tracker, name="tracker"),
