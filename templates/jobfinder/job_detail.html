@@ -3,29 +3,80 @@
 {% block title %}{{ job.title }} | UM Job Helper{% endblock %}
 
 {% block content %}
-  <h1>{{ job.title }}</h1>
-  <p>
-    {{ job.company }}{% if job.location %} &middot; {{ job.location }}{% endif %}
-    &middot; {{ job.get_job_type_display }}
-    {% if job.date_posted %}&middot; Posted {{ job.date_posted }}{% endif %}
-  </p>
-  {% if not job.is_active %}<p><em>This posting is no longer listed on its job board.</em></p>{% endif %}
+  <a class="btn btn-outline-secondary btn-sm mb-3" href="{% url 'jobfinder:search_jobs' %}"><i class="bi bi-arrow-left"></i> Back to search</a>
 
-  <p><a href="{{ job.apply_url }}" target="_blank" rel="noopener">Apply on company site</a></p>
-
-  {% if user.is_authenticated %}
-    {% if saved %}
-      <p>This job is saved. <a href="{% url 'jobfinder:tracker' %}">View saved jobs</a>.</p>
-    {% else %}
-      <form method="post" action="{% url 'jobfinder:save_job' job.pk %}">
-        {% csrf_token %}
-        <button type="submit">Save job</button>
-      </form>
-    {% endif %}
-  {% else %}
-    <p><a href="{% url 'login' %}?next={{ request.path }}">Log in</a> to save this job.</p>
+  {% if not job.is_active %}
+    <div class="alert alert-secondary">This posting is no longer listed on its job board.</div>
+  {% endif %}
+  {% if job.is_expired %}
+    <div class="alert alert-danger">This posting expired on {{ job.expires_at|date:"F j, Y" }}.</div>
   {% endif %}
 
-  <div>{{ job.description|linebreaks }}</div>
-  <p><a href="{% url 'jobfinder:search_jobs' %}">&larr; Back to search</a></p>
+  <div class="card">
+    <div class="card-body">
+      <h1 class="h3">{{ job.title }}</h1>
+      <p class="text-body-secondary mb-3">{{ job.company }}</p>
+
+      <dl class="row mb-4">
+        <dt class="col-sm-3">Location</dt>
+        <dd class="col-sm-9">{{ job.location|default:"Not listed" }}</dd>
+
+        <dt class="col-sm-3">Job type</dt>
+        <dd class="col-sm-9"><span class="badge text-bg-secondary">{{ job.get_job_type_display }}</span></dd>
+
+        <dt class="col-sm-3">On-site / Remote</dt>
+        <dd class="col-sm-9">{{ job.get_work_arrangement_display }}</dd>
+
+        <dt class="col-sm-3">Posted</dt>
+        <dd class="col-sm-9">{% if job.date_posted %}{{ job.date_posted|date:"F j, Y" }}{% else %}Not listed{% endif %}</dd>
+
+        <dt class="col-sm-3">Expires</dt>
+        <dd class="col-sm-9">
+          {% if job.expires_at %}
+            {{ job.expires_at|date:"F j, Y" }}
+            {% if job.is_expired %}
+              <span class="badge text-bg-danger ms-1">Expired</span>
+            {% elif job.days_left == 0 %}
+              <span class="badge text-bg-warning ms-1">Closes today</span>
+            {% elif job.days_left <= 7 %}
+              <span class="badge text-bg-warning ms-1">{{ job.days_left }} day{{ job.days_left|pluralize }} left</span>
+            {% endif %}
+          {% else %}
+            No deadline listed
+          {% endif %}
+        </dd>
+      </dl>
+
+      <div class="d-flex flex-wrap gap-2">
+        {% if job.is_expired %}
+          <span class="btn btn-secondary disabled">Applications closed</span>
+        {% else %}
+          <a class="btn btn-primary" href="{{ job.apply_url }}" target="_blank" rel="noopener">Apply on company site <i class="bi bi-box-arrow-up-right"></i></a>
+        {% endif %}
+
+        {% if user.is_authenticated %}
+          {% if saved %}
+            <span class="btn btn-success disabled"><i class="bi bi-check-lg"></i> Saved</span>
+            <a class="btn btn-outline-primary" href="{% url 'jobfinder:tracker' %}">View saved jobs</a>
+          {% else %}
+            <form method="post" action="{% url 'jobfinder:save_job' job.pk %}" class="m-0">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-primary"><i class="bi bi-bookmark"></i> Save job</button>
+            </form>
+          {% endif %}
+        {% else %}
+          <a class="btn btn-outline-primary" href="{% url 'login' %}?next={{ request.path }}">Log in to save this job</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if job.description %}
+    <div class="card mt-3">
+      <div class="card-body">
+        <h2 class="h5">Description</h2>
+        {{ job.description|linebreaks }}
+      </div>
+    </div>
+  {% endif %}
 {% endblock %}

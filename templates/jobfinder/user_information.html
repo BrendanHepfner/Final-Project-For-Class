@@ -16,5 +16,5 @@
     <dd>{{ user.email|default:"Not provided" }}</dd>
   </dl>
 
-  <p><a href="{% url 'documents:resume_upload' %}">Upload your resume</a></p>
+  <a class="btn btn-primary" href="{% url 'documents:resume_upload' %}">Upload a resume</a>
 {% endblock %}
