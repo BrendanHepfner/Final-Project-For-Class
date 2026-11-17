@@ -27,3 +27,10 @@
 .auth-card { max-width: 420px; }
 .errorlist { color: var(--bs-danger); list-style: none; padding: 0; margin: 0 0 .5rem; }
 .helptext { font-size: .8rem; color: var(--bs-secondary-color); }
+
+body { background-color: #F7F4F5; }
+.navbar { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+.card, .list-group-item { border-color: #E3DCDF; }
+.nav-icon { color: rgba(255, 255, 255, 0.75); font-size: 1.25rem; line-height: 1; padding: 8px 10px; border-radius: 6px; text-decoration: none; }
+.nav-icon:hover { color: #fff; background: rgba(255, 255, 255, 0.15); }
+.nav-icon.active { color: #fff; background: rgba(255, 255, 255, 0.25); }
