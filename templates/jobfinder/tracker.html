@@ -1,31 +1,43 @@
 {% extends "base.html" %}
 
-{% block title %}My Tracker | UM Job Helper{% endblock %}
+{% block title %}Saved Jobs | UM Job Helper{% endblock %}
 
 {% block content %}
-  <h1>My Tracker</h1>
+  <h1>Saved Jobs</h1>
   {% if applications %}
-    <table>
-      <thead>
-        <tr><th>Job</th><th>Company</th><th>Status</th><th>Notes</th><th>Saved</th><th></th></tr>
-      </thead>
-      <tbody>
-        {% for app in applications %}
-          <tr>
-            <td><a href="{{ app.job.get_absolute_url }}">{{ app.job.title }}</a></td>
-            <td>{{ app.job.company }}</td>
-            <td>{{ app.get_status_display }}</td>
-            <td>{{ app.notes|truncatewords:12 }}</td>
-            <td>{{ app.date_added|date:"M j, Y" }}</td>
-            <td>
-              <a href="{% url 'jobfinder:application_edit' app.pk %}">Edit</a>
-              <a href="{% url 'jobfinder:application_delete' app.pk %}">Remove</a>
-            </td>
-          </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr><th>Job</th><th>Company</th><th>Status</th><th>Closes</th><th>Notes</th><th>Saved</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for app in applications %}
+            <tr>
+              <td>{{ app.job.title }}</td>
+              <td>{{ app.job.company }}</td>
+              <td>{{ app.get_status_display }}</td>
+              <td>
+                {% if app.job.expires_at %}
+                  {{ app.job.expires_at|date:"M j, Y" }}
+                  {% if app.job.is_expired %}<span class="badge text-bg-danger">Expired</span>{% endif %}
+                {% else %}
+                  &mdash;
+                {% endif %}
+              </td>
+              <td>{{ app.notes|truncatewords:12 }}</td>
+              <td>{{ app.date_added|date:"M j, Y" }}</td>
+              <td class="text-nowrap">
+                <a class="btn btn-sm btn-outline-primary" href="{{ app.job.get_absolute_url }}">View</a>
+                <a class="btn btn-sm btn-outline-primary" href="{% url 'jobfinder:application_edit' app.pk %}">Edit</a>
+                <a class="btn btn-sm btn-outline-danger" href="{% url 'jobfinder:application_delete' app.pk %}">Remove</a>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
   {% else %}
-    <p>You haven't saved any jobs yet. <a href="{% url 'jobfinder:search_jobs' %}">Search postings</a>.</p>
+    <p>You haven't saved any jobs yet.</p>
+    <a class="btn btn-primary" href="{% url 'jobfinder:search_jobs' %}">Search postings</a>
   {% endif %}
 {% endblock %}

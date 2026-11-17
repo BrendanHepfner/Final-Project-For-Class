@@ -5,8 +5,11 @@ from .models import Application, JobPosting
 
 @admin.register(JobPosting)
 class JobPostingAdmin(admin.ModelAdmin):
-    list_display = ("title", "company", "location", "job_type", "date_posted", "is_active")
-    list_filter = ("is_active", "job_type", "company")
+    list_display = (
+        "title", "company", "location", "job_type", "work_arrangement",
+        "date_posted", "expires_at", "is_active",
+    )
+    list_filter = ("is_active", "job_type", "work_arrangement", "company", "expires_at")
     search_fields = ("title", "company", "location", "description")
     list_editable = ("is_active",)
     actions = ["hide_postings", "show_postings"]

@@ -1,0 +1,36 @@
+:root {
+  --bs-primary: #70193D;
+  --bs-primary-rgb: 112, 25, 61;
+  --bs-link-color: #70193D;
+  --bs-link-color-rgb: 112, 25, 61;
+  --bs-link-hover-color: #55122E;
+  --bs-link-hover-color-rgb: 85, 18, 46;
+}
+.btn-primary {
+  --bs-btn-bg: #70193D;
+  --bs-btn-border-color: #70193D;
+  --bs-btn-hover-bg: #55122E;
+  --bs-btn-hover-border-color: #55122E;
+  --bs-btn-active-bg: #55122E;
+  --bs-btn-active-border-color: #55122E;
+  --bs-btn-disabled-bg: #70193D;
+  --bs-btn-disabled-border-color: #70193D;
+}
+.btn-outline-primary {
+  --bs-btn-color: #70193D;
+  --bs-btn-border-color: #70193D;
+  --bs-btn-hover-bg: #70193D;
+  --bs-btn-hover-border-color: #70193D;
+  --bs-btn-active-bg: #70193D;
+  --bs-btn-active-border-color: #70193D;
+}
+.auth-card { max-width: 420px; }
+.errorlist { color: var(--bs-danger); list-style: none; padding: 0; margin: 0 0 .5rem; }
+.helptext { font-size: .8rem; color: var(--bs-secondary-color); }
+
+body { background-color: #F7F4F5; }
+.navbar { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+.card, .list-group-item { border-color: #E3DCDF; }
+.nav-icon { color: rgba(255, 255, 255, 0.75); font-size: 1.25rem; line-height: 1; padding: 8px 10px; border-radius: 6px; text-decoration: none; }
+.nav-icon:hover { color: #fff; background: rgba(255, 255, 255, 0.15); }
+.nav-icon.active { color: #fff; background: rgba(255, 255, 255, 0.25); }
