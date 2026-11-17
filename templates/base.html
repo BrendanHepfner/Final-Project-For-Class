@@ -12,6 +12,7 @@
       <a href="{% url 'jobfinder:search_jobs' %}">Search jobs</a>
       {% if user.is_authenticated %}
         <a href="{% url 'jobfinder:tracker' %}">My Tracker</a>
+        <a href="{% url 'jobfinder:user_information' %}">My Information</a>
         <span>Hi, {{ user.username }}</span>
         <form method="post" action="{% url 'logout' %}" style="display:inline">
           {% csrf_token %}

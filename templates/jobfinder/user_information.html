@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}My Information | UM Job Helper{% endblock %}
+
+{% block content %}
+  <h1>My Information</h1>
+
+  <dl>
+    <dt>Name</dt>
+    <dd>{{ user.get_full_name|default:"Not provided" }}</dd>
+
+    <dt>Age</dt>
+    <dd>{{ user.age|default:"Not provided" }}</dd>
+
+    <dt>Email</dt>
+    <dd>{{ user.email|default:"Not provided" }}</dd>
+  </dl>
+
+  <p><a href="{% url 'documents:resume_upload' %}">Upload your resume</a></p>
+{% endblock %}
