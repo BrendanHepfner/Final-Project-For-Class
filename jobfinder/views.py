@@ -58,6 +58,12 @@ def save_job(request, pk):
 
 
 @login_required
+def user_information(request):
+    """/profile/ - the logged-in user's basic information."""
+    return render(request, "jobfinder/user_information.html")
+
+
+@login_required
 def tracker(request):
     """/tracker/ - the logged-in student's saved jobs."""
     applications = request.user.applications.select_related("job")
