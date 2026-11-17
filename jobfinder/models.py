@@ -25,7 +25,7 @@ class JobPosting(models.Model):
     # Blank for postings the team adds by hand.
     external_id = models.CharField(max_length=200, unique=True, null=True, blank=True)
     # False hides the posting from search without deleting it,
-    # so students keep it in My Tracker.
+    # so students keep it in Saved Jobs.
     is_active = models.BooleanField(default=True)
 
     class Meta:
@@ -39,7 +39,7 @@ class JobPosting(models.Model):
 
 
 class Application(models.Model):
-    """One row each time a student saves a job to My Tracker."""
+    """One row each time a student saves a job."""
 
     class Status(models.TextChoices):
         SAVED = "saved", "Saved"
