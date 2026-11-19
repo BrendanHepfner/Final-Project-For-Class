@@ -22,6 +22,7 @@ from ..models import Company, CompanyBoard, JobFetchLog, JobPosting
 from . import glassdoor, sources
 from .conf import resolve_keys, setting
 from .dedupe import mark_duplicates
+from ..matching.features import fill_match_features
 from .store import save_jobs
 
 log = logging.getLogger("jobfinder.scraper")
@@ -99,6 +100,7 @@ def refresh_boards(force=False, boards=None, report=None, dedupe=True):
             report(f"  {board}: {len(jobs)} open ({created} new, {closed} closed)")
     if dedupe:
         summary["duplicates"] = mark_duplicates()
+        fill_match_features(report=report)
     return summary
 
 
@@ -132,6 +134,7 @@ def refresh_remotive(force=False, report=None, dedupe=True):
     report(f"  Remotive: {len(jobs)} open ({created} new, {closed} closed)")
     if dedupe:
         mark_duplicates()
+        fill_match_features(report=report)
     return {"created": created, "updated": updated, "closed": closed}
 
 
@@ -173,6 +176,7 @@ def refresh_github_lists(force=False, report=None, dedupe=True):
         JobFetchLog.objects.create(source="github", fetched_at=stamp, job_count=total)
     if dedupe:
         mark_duplicates()
+        fill_match_features(report=report)
     return {"created": created, "updated": updated, "closed": closed}
 
 
@@ -187,6 +191,7 @@ def refresh_all(force=False, report=None):
     summary["github"] = refresh_github_lists(force=force, report=report, dedupe=False)
     summary["duplicates"] = mark_duplicates()
     report(f"  {summary['duplicates']} duplicate postings hidden from search")
+    summary["indexed"] = fill_match_features(report=report)
     return summary
 
 
@@ -302,7 +307,9 @@ def refresh_in_background_if_stale():
             sync_companies_file()  # first run on a new database
         remotive_due = setting("ENABLE_REMOTIVE") and not _fresh_log("remotive")
         github_due = bool(setting("GITHUB_LISTS")) and not _fresh_log("github")
-        if not stale_boards() and not remotive_due and not github_due:
+        # Postings saved before resume matching existed still need indexing.
+        index_due = JobPosting.objects.filter(is_active=True, skills__isnull=True).exists()
+        if not stale_boards() and not remotive_due and not github_due and not index_due:
             return False
         _thread = threading.Thread(target=_run_in_background, name="job-refresh", daemon=True)
         _thread.start()
@@ -314,7 +321,7 @@ def refresh_in_background_if_stale():
 def search_keyword_sources(query, location="", force=False, keys=None):
     """Ask Adzuna / USAJOBS / JSearch / Glassdoor (whichever have keys) for `query`.
 
-    `keys` is a dict from conf.resolve_keys(user); defaults to the team-wide keys.
+    `keys` is a dict from conf.resolve_keys(); defaults to the configured keys.
     Results are saved as JobPosting rows, so the normal search query picks them up.
     The same (source, query, location) is only asked once per QUERY_CACHE_HOURS.
     Returns {source: "N postings" | "cached" | "error: ..."}.
@@ -361,4 +368,5 @@ def search_keyword_sources(query, location="", force=False, keys=None):
     ).update(is_active=False)
     # New aggregator results often repeat postings we already have from company boards.
     mark_duplicates()
+    fill_match_features()
     return status

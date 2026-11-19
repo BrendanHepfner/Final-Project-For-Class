@@ -21,13 +21,14 @@ JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True, title__icon
 pull these changes:
 
 ```bash
-pip install -r requirements.txt     # adds the `requests` package
-python manage.py migrate            # creates the new tables/columns (migrations 0004-0007)
-python manage.py refresh_jobs       # downloads ~33,000 postings and marks duplicates
+pip install -r requirements.txt     # requests, pdfplumber, python-docx, numpy
+python manage.py migrate            # new tables/columns (jobfinder 0004-0008, documents 0001)
+python manage.py refresh_jobs       # downloads ~33,000 postings, marks duplicates, indexes them for resume matching
 ```
 
-The first `refresh_jobs` takes about 3–4 minutes (88 company boards + four GitHub lists). Later runs
-skip anything that hasn't changed and take about a minute.
+The first `refresh_jobs` takes about 5–6 minutes (88 company boards + four GitHub lists, then
+about 3 minutes indexing every posting for resume matching). Later runs skip anything that
+hasn't changed and take about a minute.
 
 If you skip that step, it still works: the first visit to `/search/` starts the download
 in the background, and the page says "Pulling the latest postings..." until it finishes.
@@ -64,7 +65,7 @@ User hits /search/?q=data+analyst&location=Denver
    ├─ 1. Are company boards older than 6 h?  ──yes──►  start background thread:
    │                                                      download boards + Remotive + GitHub lists
    │                                                      → save to JobPosting
-   ├─ 2. Keyed APIs configured (team keys or this user's keys)?
+   ├─ 2. Keyed APIs configured (API key env vars set)?
    │        ──yes──►  ask Adzuna/USAJOBS/JSearch/Glassdoor for "data analyst"
    │                  → save to JobPosting (skipped if cached)
    ├─ 3. Query JobPosting (is_active, keywords, filters) → paginate (25 per page)
@@ -109,10 +110,8 @@ jobfinder/
                              │ (employer)
 CompanyBoard 1 ──────────── * JobPosting 1 ──── * Application * ──── 1 CustomUser
      1                                                                    1 │ 1
-     └──── * UserCompanySite * ────────────────────────────────────────────┘ │
-                (careers sites a user added)                                 │
-                                         JobSearchSettings 1 ────────────────┘
-                                         (a user's own API keys)
+     └──── * UserCompanySite * ──────────────────────────────────────────────┘
+                (careers sites a user added)
 JobFetchLog    (stands alone: one row per API call)
 ```
 
@@ -150,6 +149,8 @@ Fields added by the fetcher (migration `0004_job_fetching`):
 | `degree` | choice | `associate`, `bachelor`, `master`, `phd`, or blank |
 | `degree_required` | bool | True if the degree reads as required rather than "preferred" |
 | `clearance` | text | The phrase that mentions a security clearance (e.g. `"TS/SCI"`), blank if none |
+| `skills` | JSON list / null | Skills from the shared vocabulary in the title + description, e.g. `["python", "sql"]`. Compare with `Resume.skills` (§7). `null` = not indexed yet |
+| `match_terms` | binary / null | Packed stem counts of the title + description, for the match score's TF-IDF. Internal: use `jobfinder.matching` rather than reading it |
 | `first_seen` / `last_seen` | datetime | When the fetcher first and most recently saw it |
 
 Handy property: `job.salary_display` returns pay as one string, or `""`.
@@ -196,13 +197,6 @@ never for the whole table. After that the row acts as a cache: no new lookup for
 
 `user`, `board`, `url`, `added_at`. The board is shared, so its jobs appear in **everyone's**
 search. When the last user removes a user-added board, it's switched off and its postings are hidden.
-
-### `JobSearchSettings`: a user's own API keys (one row per user)
-
-`adzuna_app_id`, `adzuna_app_key`, `usajobs_api_key`, `usajobs_email`, `rapidapi_key`
-(covers JSearch *and* hosted Glassdoor). Blank fields fall back to the team keys.
-**Stored as plain text.** Never show them in templates or logs. Admin shows only whether
-each key is set. Use `scraper.resolve_keys(user)` to get the merged keys.
 
 ### `JobFetchLog`: one row per API call
 
@@ -428,13 +422,8 @@ To find the slug, open the company's careers page and look at the job-board link
 
 ### Turn on the keyed APIs (optional)
 
-Each source is skipped until it has keys. There are two places to put them:
-
-- **Per user:** under **My Information → Job search API keys**. They apply to that user's searches.
-  Keys are write-only on the page: a saved key shows only its last 4 characters, and leaving a
-  box blank keeps the saved key.
-- **Team-wide:** as environment variables, so they never reach GitHub. They apply to everyone.
-  A user's own keys win over the team's.
+Each source is skipped until it has keys. Set them as environment variables, so they never
+reach GitHub; `scraper.resolve_keys()` reads them for the code.
 
 | Source | How to get a key | Env variables |
 |---|---|---|
@@ -496,5 +485,103 @@ The fetcher never touches rows without an `external_id`.
 | `RATING_CACHE_DAYS` | `30` | How long a company's Glassdoor rating is reused |
 | `RATINGS_PER_SEARCH` | `25` | Most companies looked up on Glassdoor per results page |
 | `GLASSDOOR_API_URL` / `GLASSDOOR_RAPIDAPI_KEY` | blank | Glassdoor, self-hosted or via RapidAPI |
+| `WEIGHT_RESUME` / `WEIGHT_KEYWORD` / `WEIGHT_SALARY` | `0.6` / `0.3` / `0.1` | Match score weights (§7) |
 
 Defaults live in `jobfinder/scraper/conf.py`.
+
+---
+
+## 7. Resumes and match scores
+
+Users upload resumes on `/documents/resume/upload/` (linked from `/profile/`). Each resume is
+parsed into a profile and stored **in the same shape as the job data**, so the two compare
+directly. Search then gives every result a **match score** (0–100), using the same formula as
+the prototype (`JobFinderPrototype/app/search.py`).
+
+### `documents.Resume` (table `documents_resume`): one row per uploaded resume
+
+| Field | Type | Notes |
+|---|---|---|
+| `user` | FK → user | Reverse: `user.resumes.all()` |
+| `name`, `filename`, `file` | text / file | The file lives under `media/resumes/<user id>/` (git-ignored). Only its owner can download it, via `/documents/resume/<pk>/file/` |
+| `is_primary` | bool | The one search scores against (one per user). `documents.services.primary_resume(user)` |
+| `raw_text` | text | Text extracted from the PDF (pdfplumber), DOCX (python-docx) or TXT |
+| `profile` | JSON | The parsed resume: `name, email, phone, location, linkedin, github, website, summary, skills[], education[{school, degree, field, start, end, gpa}], experience[{title, company, location, start, end, bullets[]}], projects[{name, description, tech[]}], certifications[], total_yoe, skills_removed[]`. `skills_removed` holds lowercase skills the user clicked off (see below) |
+| `edited` | bool | The user corrected skills / years on the resume page, or clicked a skill chip |
+| `skills` | JSON list | Lowercase, same vocabulary as `JobPosting.skills` (plus whatever else the profile lists), minus `skills_removed` |
+| `total_yoe` | float | Years of experience. Compare with `JobPosting.min_years_experience` |
+| `degree` | choice | Highest degree, same values as `JobPosting.degree` |
+| `match_terms` | binary | Packed stem counts, same format as `JobPosting.match_terms` |
+
+The comparable columns (`skills`, `total_yoe`, `degree`, `match_terms`) are rebuilt whenever the
+profile changes. Uploading a resume also fills in any *empty* fields on the user (name, phone,
+school, skills...) and points `user.resume` / `user.resume_text` at the primary resume.
+
+### How the score works (`jobfinder/matching/score.py`)
+
+```
+score = 0.6 × resume fit + 0.3 × keywords + 0.1 × salary
+        (+8 for intern/entry postings, −5 for "level unclear", when the level filter is intern/entry only)
+
+resume fit = 60 × TF-IDF similarity (resume vs. posting text) ÷ the best similarity in the results
+           + 40 × share of the posting's skills the resume has (PyTorch implies machine learning, ...)
+           − up to 25 when the posting wants more years than the resume shows (+1 year grace)
+           capped at 45 when the posting has (almost) no description
+keywords   = 100 × how well the title matches the search box (no search text: weight dropped)
+salary     = pay percentile among the results that list pay (35 if not listed)
+```
+
+The similarity is relative to the other results, like the prototype, so the same posting can
+score differently in different searches. `documents/tests.py` checks the numbers against a
+copy of the prototype's code.
+
+### Clicking skills to fix them
+
+Under each search result (and on the job page), skills the resume has show with a check and
+missing ones with an X. Clicking a check removes that skill; clicking an X adds it. The chips
+POST to `/documents/resume/<pk>/skill/` (`skill`, `action=add|remove`) with `fetch()` and get
+back the resume's full skill list, so every chip on the page updates at once
+(`static/js/skill-chips.js`). Scores update when the page reloads ("Update scores").
+
+- **Add:** the skill goes into `profile.skills`.
+- **Remove:** the skill comes out of `profile.skills` and goes into `profile.skills_removed`.
+  That keeps it out of `Resume.skills` even when the resume text mentions it, and out of
+  `matching.resume_skills()` even when another skill implies it (PyTorch → machine learning).
+- Adding it back, or typing it into the skills box on the resume page, takes it off
+  `skills_removed`. The resume page also lists removed skills so they can be added back.
+  "Parse again" starts over and clears them.
+- In code: `documents.services.set_skill(resume, "rust", have=True)`.
+
+Search sorts by **Best match** by default once the user has a resume. Scores for a search
+are cached for 10 minutes, so paging is instant; the first page of a 9k-result search takes
+about 1.5 s more than without a resume.
+
+### Using it in code
+
+```python
+from documents.services import primary_resume
+from jobfinder import matching
+from jobfinder.models import JobPosting
+
+resume = primary_resume(request.user)            # None if they haven't uploaded one
+ids = list(JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True,
+                                     title__icontains="intern").values_list("pk", flat=True))
+fits = matching.score_results(ids, resume, query="intern")
+best = sorted(ids, key=lambda pk: -fits[pk]["score"])[:10]
+fits[best[0]]   # {"score", "resume_score", "keyword_score", "salary_score",
+                #  "skills_matched", "skills_missing", "flags"}
+
+# Simple comparisons straight from the columns:
+job = JobPosting.objects.get(pk=best[0])
+set(job.skills) - matching.resume_skills(resume)          # skills to add
+job.min_years_experience, resume.total_yoe
+```
+
+### Gotchas
+
+1. **Resumes are personal data.** `media/` is git-ignored; never commit it, and don't serve
+   resume files from a public URL. Use the owner-only `resume_file` view.
+2. **New postings need indexing** (`skills` / `match_terms`). Every refresh does it; postings
+   not indexed yet are scored on the fly, so results are right, just slower.
+3. **Tests:** override `JOB_FETCH` (as `documents/tests.py` does) so nothing is downloaded,
+   and set `MEDIA_ROOT` to a temp folder.

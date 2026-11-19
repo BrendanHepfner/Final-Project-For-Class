@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import Application, JobPosting, JobSearchSettings
+from .models import Application, JobPosting
 
 
 class JobSearchForm(forms.Form):
@@ -75,6 +75,18 @@ class JobSearchForm(forms.Form):
             ("oldest", "Oldest"),
         ],
     )
+    # Shown once the user has uploaded a resume (see __init__).
+    resume = forms.ChoiceField(required=False, label="Match against")
+
+    MATCH_SORT = ("match", "Best match")
+
+    def __init__(self, *args, resumes=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.has_resume = bool(resumes)
+        self.fields["resume"].choices = [(str(r.pk), r.name) for r in resumes]
+        if resumes:
+            self.fields["sort"].choices = [self.MATCH_SORT, *self.fields["sort"].choices]
+            self.fields["sort"].initial = "match"
 
 
 class ApplicationForm(forms.ModelForm):
@@ -82,43 +94,6 @@ class ApplicationForm(forms.ModelForm):
         model = Application
         fields = ["status", "notes"]
         widgets = {"notes": forms.Textarea(attrs={"rows": 5})}
-
-
-class ApiKeysForm(forms.ModelForm):
-    """The user's own API keys (profile page). Secret fields are never shown back:
-    leaving one blank keeps the saved value; tick "Remove all saved keys" to clear."""
-
-    SECRET_FIELDS = ("adzuna_app_key", "usajobs_api_key", "rapidapi_key")
-
-    clear_keys = forms.BooleanField(
-        required=False, label="Remove all saved keys",
-        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
-    )
-
-    class Meta:
-        model = JobSearchSettings
-        fields = ["adzuna_app_id", "adzuna_app_key", "usajobs_api_key", "usajobs_email", "rapidapi_key"]
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        for name in self.SECRET_FIELDS:
-            saved = getattr(self.instance, name, "")
-            self.fields[name].widget = forms.PasswordInput(
-                render_value=False,
-                attrs={"autocomplete": "off",
-                       "placeholder": f"Saved (ends in {saved[-4:]}). Leave blank to keep" if saved
-                       else "Not set"},
-            )
-
-    def clean(self):
-        cleaned = super().clean()
-        for name in self.SECRET_FIELDS:
-            if not cleaned.get(name):
-                cleaned[name] = getattr(self.instance, name, "")  # keep the saved key
-        if cleaned.get("clear_keys"):
-            for name in self._meta.fields:
-                cleaned[name] = ""
-        return cleaned
 
 
 class CompanySiteForm(forms.Form):

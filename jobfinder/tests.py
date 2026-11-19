@@ -185,7 +185,7 @@ from decimal import Decimal  # noqa: E402
 
 from django.contrib.auth import get_user_model  # noqa: E402
 
-from .models import Company, JobSearchSettings, UserCompanySite, company_key  # noqa: E402
+from .models import Company, UserCompanySite, company_key  # noqa: E402
 from .scraper import glassdoor, sites  # noqa: E402
 from .scraper.conf import resolve_keys  # noqa: E402
 
@@ -311,34 +311,16 @@ class RatingTests(TestCase):
 
 
 @override_settings(JOB_FETCH={**NO_FETCH, "JSEARCH_API_KEY": "team-key"})
-class UserKeyTests(TestCase):
-    def setUp(self):
-        self.user = get_user_model().objects.create_user("griz", password="pw-12345678")
-        self.client.force_login(self.user)
+class ApiKeyTests(TestCase):
+    def test_keys_come_from_settings(self):
+        keys = resolve_keys()
+        self.assertEqual(keys["JSEARCH_API_KEY"], "team-key")
+        self.assertEqual(keys["ADZUNA_APP_KEY"], "")
 
-    def test_user_keys_override_team_keys(self):
-        self.assertEqual(resolve_keys(self.user)["JSEARCH_API_KEY"], "team-key")
-        JobSearchSettings.objects.create(user=self.user, rapidapi_key="mine")
-        keys = resolve_keys(self.user)
-        self.assertEqual((keys["JSEARCH_API_KEY"], keys["GLASSDOOR_RAPIDAPI_KEY"]), ("mine", "mine"))
-
-    def test_save_keys_keeps_secrets_when_left_blank(self):
-        url = reverse("jobfinder:save_api_keys")
-        self.client.post(url, {"adzuna_app_id": "id1", "adzuna_app_key": "secret1", "rapidapi_key": "r1"})
-        self.client.post(url, {"adzuna_app_id": "id2", "adzuna_app_key": "", "rapidapi_key": ""})
-        s = JobSearchSettings.objects.get(user=self.user)
-        self.assertEqual((s.adzuna_app_id, s.adzuna_app_key, s.rapidapi_key), ("id2", "secret1", "r1"))
-        r = self.client.get(reverse("jobfinder:user_information"))
-        self.assertNotContains(r, "secret1")  # never echoed back
-        self.client.post(url, {"clear_keys": "on"})
-        s.refresh_from_db()
-        self.assertEqual((s.adzuna_app_key, s.rapidapi_key), ("", ""))
-
-    def test_search_uses_the_users_keys(self):
-        JobSearchSettings.objects.create(user=self.user, adzuna_app_id="a", adzuna_app_key="b")
+    def test_search_passes_the_keys(self):
         with mock.patch.object(scraper, "search_keyword_sources", return_value={}) as search:
             self.client.get(reverse("jobfinder:search_jobs"), {"q": "nurse"})
-        self.assertEqual(search.call_args.kwargs["keys"]["ADZUNA_APP_KEY"], "b")
+        self.assertEqual(search.call_args.kwargs["keys"]["JSEARCH_API_KEY"], "team-key")
 
 
 class SiteDetectionTests(TestCase):

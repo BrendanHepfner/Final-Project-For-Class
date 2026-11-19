@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
 
 from .models import (
-    Application, Company, CompanyBoard, JobFetchLog, JobPosting, JobSearchSettings, UserCompanySite,
+    Application, Company, CompanyBoard, JobFetchLog, JobPosting, UserCompanySite,
 )
 
 
@@ -18,7 +18,7 @@ class CompanyAdmin(admin.ModelAdmin):
         from . import scraper
 
         queryset.update(glassdoor_checked_at=None)  # force a fresh lookup
-        summary = scraper.refresh_company_ratings(companies=list(queryset), keys=scraper.resolve_keys(request.user))
+        summary = scraper.refresh_company_ratings(companies=list(queryset), keys=scraper.resolve_keys())
         if summary is None:
             self.message_user(request, "Glassdoor isn't configured (see JOB_DATA.md).", messages.ERROR)
         else:
@@ -30,26 +30,6 @@ class CompanyAdmin(admin.ModelAdmin):
 class UserCompanySiteAdmin(admin.ModelAdmin):
     list_display = ("user", "board", "url", "added_at")
     search_fields = ("user__username", "board__name", "url")
-
-
-@admin.register(JobSearchSettings)
-class JobSearchSettingsAdmin(admin.ModelAdmin):
-    list_display = ("user", "has_adzuna", "has_usajobs", "has_rapidapi")
-    # Keys are secrets: show whether they're set, not the values.
-    fields = ("user",)
-    readonly_fields = ("user",)
-
-    @admin.display(boolean=True, description="Adzuna")
-    def has_adzuna(self, obj):
-        return bool(obj.adzuna_app_id and obj.adzuna_app_key)
-
-    @admin.display(boolean=True, description="USAJOBS")
-    def has_usajobs(self, obj):
-        return bool(obj.usajobs_api_key)
-
-    @admin.display(boolean=True, description="RapidAPI")
-    def has_rapidapi(self, obj):
-        return bool(obj.rapidapi_key)
 
 
 @admin.register(JobPosting)

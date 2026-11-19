@@ -33,8 +33,7 @@ DEFAULTS = {
     "RATING_CACHE_DAYS": 30,
     "RATINGS_PER_SEARCH": 25,
     "GLASSDOOR_RAPIDAPI_HOST": "best-glassdoor-scraper-free-1000-calls.p.rapidapi.com",
-    # Optional API keys (team-wide). Leave blank to skip that source. Users can also
-    # enter their own on /profile/ (JobSearchSettings), which take priority.
+    # Optional API keys. Leave blank to skip that source.
     "ADZUNA_APP_ID": "",
     "ADZUNA_APP_KEY": "",
     "USAJOBS_API_KEY": "",
@@ -42,6 +41,10 @@ DEFAULTS = {
     "JSEARCH_API_KEY": "",
     "GLASSDOOR_API_URL": "",        # e.g. http://localhost:8000 when running glassdoor-scraper
     "GLASSDOOR_RAPIDAPI_KEY": "",
+    # Resume matching (jobfinder/matching/). Pairing score weights, from the prototype.
+    "WEIGHT_RESUME": 0.6,
+    "WEIGHT_KEYWORD": 0.3,
+    "WEIGHT_SALARY": 0.1,
 }
 
 KEY_NAMES = (
@@ -54,13 +57,6 @@ def setting(name):
     return getattr(settings, "JOB_FETCH", {}).get(name, DEFAULTS[name])
 
 
-def resolve_keys(user=None):
-    """API keys to use: the team-wide ones, overridden by the user's own (if any)."""
-    keys = {name: setting(name) for name in KEY_NAMES}
-    if user is not None and getattr(user, "is_authenticated", False):
-        from ..models import JobSearchSettings
-
-        own = JobSearchSettings.objects.filter(user=user).first()
-        if own:
-            keys.update(own.as_keys())
-    return keys
+def resolve_keys():
+    """The API keys set in settings.JOB_FETCH (environment variables), by name."""
+    return {name: setting(name) for name in KEY_NAMES}
