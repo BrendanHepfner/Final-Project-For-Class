@@ -143,6 +143,13 @@ STATIC_URL = "static/"
 
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
+# Uploaded files (resumes). Git-ignored, and never served publicly: resume files are
+# only downloadable by their owner through documents.views.resume_file.
+MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_URL = "media/"
+# Largest resume upload accepted (bytes).
+RESUME_MAX_BYTES = 5 * 1024 * 1024
+
 
 # Accounts (custom user model in the accounts app + Django's built-in auth views)
 AUTH_USER_MODEL = "accounts.CustomUser"

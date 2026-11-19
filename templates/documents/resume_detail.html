@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}{{ resume.name }} | UM Job Helper{% endblock %}
+
+{% block content %}
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+    <div>
+      <h1 class="mb-1">{{ resume.name }}
+        {% if resume.is_primary %}<span class="badge text-bg-primary fs-6 align-middle">Used for match scores</span>{% endif %}
+      </h1>
+      <div class="text-body-secondary small">
+        {{ resume.filename }} &middot; uploaded {{ resume.created_at|date:"M j, Y" }}{% if resume.edited %} &middot; edited by you{% endif %}
+      </div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-outline-secondary" href="{% url 'documents:resume_file' resume.pk %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark-text"></i> Open file</a>
+      {% if not resume.is_primary %}
+        <form method="post" action="{% url 'documents:resume_make_primary' resume.pk %}" class="m-0">
+          {% csrf_token %}<button class="btn btn-outline-primary" type="submit">Use for match scores</button>
+        </form>
+      {% endif %}
+      <form method="post" action="{% url 'documents:resume_reparse' resume.pk %}" class="m-0"
+            {% if resume.edited %}onsubmit="return confirm('Parsing again replaces your edits. Continue?')"{% endif %}>
+        {% csrf_token %}<button class="btn btn-outline-secondary" type="submit"><i class="bi bi-arrow-repeat"></i> Parse again</button>
+      </form>
+      <form method="post" action="{% url 'documents:resume_delete' resume.pk %}" class="m-0"
+            onsubmit="return confirm('Delete this resume and its file?')">
+        {% csrf_token %}<button class="btn btn-outline-danger" type="submit">Delete</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-lg-5">
+      <div class="card">
+        <div class="card-body">
+          <h2 class="h5">What match scores use</h2>
+          <p class="text-body-secondary small">Correct anything the parser got wrong. Saving updates your match scores.</p>
+          <form method="post">
+            {% csrf_token %}
+            {% for field in form %}
+              <div class="mb-3">
+                {{ field.label_tag }} {{ field }}
+                {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+              </div>
+            {% endfor %}
+            <button class="btn btn-primary" type="submit">Save</button>
+          </form>
+          <hr>
+          <dl class="row small mb-0">
+            <dt class="col-5">Highest degree</dt><dd class="col-7">{{ resume.get_degree_display|default:"Not found" }}</dd>
+            <dt class="col-5">Skills we match on</dt>
+            <dd class="col-7">
+              <form method="post" action="{% url 'documents:resume_skill' resume.pk %}" class="m-0">
+                {% csrf_token %}<input type="hidden" name="action" value="remove">
+                {% for s in resume.skills %}<button type="submit" name="skill" value="{{ s }}" class="badge text-bg-light border skill-chip me-1 mb-1" title="Click to remove “{{ s }}” from your skills">{{ s }}</button>{% empty %}None found{% endfor %}
+              </form>
+            </dd>
+            {% if profile.skills_removed %}
+              <dt class="col-5">Skills you removed</dt>
+              <dd class="col-7">
+                <form method="post" action="{% url 'documents:resume_skill' resume.pk %}" class="m-0">
+                  {% csrf_token %}<input type="hidden" name="action" value="add">
+                  {% for s in profile.skills_removed %}<button type="submit" name="skill" value="{{ s }}" class="badge text-bg-light border skill-chip text-decoration-line-through me-1 mb-1" title="Click to add “{{ s }}” back">{{ s }}</button>{% endfor %}
+                </form>
+                <div class="form-text">Left out of match scores even where your resume mentions them.</div>
+              </dd>
+            {% endif %}
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-7">
+      <div class="card">
+        <div class="card-body">
+          <h2 class="h5">Parsed from your resume</h2>
+          <dl class="row">
+            {% if profile.name %}<dt class="col-sm-3">Name</dt><dd class="col-sm-9">{{ profile.name }}</dd>{% endif %}
+            {% if profile.email %}<dt class="col-sm-3">Email</dt><dd class="col-sm-9">{{ profile.email }}</dd>{% endif %}
+            {% if profile.phone %}<dt class="col-sm-3">Phone</dt><dd class="col-sm-9">{{ profile.phone }}</dd>{% endif %}
+            {% if profile.location %}<dt class="col-sm-3">Location</dt><dd class="col-sm-9">{{ profile.location }}</dd>{% endif %}
+            {% if profile.linkedin %}<dt class="col-sm-3">LinkedIn</dt><dd class="col-sm-9">{{ profile.linkedin }}</dd>{% endif %}
+            {% if profile.github %}<dt class="col-sm-3">GitHub</dt><dd class="col-sm-9">{{ profile.github }}</dd>{% endif %}
+          </dl>
+
+          <h3 class="h6 mt-3">Education</h3>
+          {% for e in profile.education %}
+            <div class="mb-2"><strong>{{ e.school }}</strong><div class="small">{{ e.degree }} {{ e.field }}{% if e.gpa %} &middot; GPA {{ e.gpa }}{% endif %}{% if e.start and e.end %} &middot; {{ e.start }} – {{ e.end }}{% elif e.start or e.end %} &middot; {{ e.start }}{{ e.end }}{% endif %}</div></div>
+          {% empty %}<p class="text-body-secondary small">None found.</p>{% endfor %}
+
+          <h3 class="h6 mt-3">Experience</h3>
+          {% for e in profile.experience %}
+            <div class="mb-3">
+              <strong>{{ e.title }}</strong>{% if e.company %} &middot; {{ e.company }}{% endif %}
+              <div class="small text-body-secondary">{{ e.start }}{% if e.start and e.end %} – {% endif %}{{ e.end }}{% if e.location %} &middot; {{ e.location }}{% endif %}</div>
+              {% if e.bullets %}<ul class="small mb-0">{% for b in e.bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+            </div>
+          {% empty %}<p class="text-body-secondary small">None found.</p>{% endfor %}
+
+          {% if profile.projects %}
+            <h3 class="h6 mt-3">Projects</h3>
+            {% for p in profile.projects %}
+              <div class="mb-2"><strong>{{ p.name }}</strong><div class="small">{{ p.description|truncatechars:400 }}</div></div>
+            {% endfor %}
+          {% endif %}
+
+          {% if profile.certifications %}
+            <h3 class="h6 mt-3">Certifications</h3>
+            <ul class="small">{% for c in profile.certifications %}<li>{{ c }}</li>{% endfor %}</ul>
+          {% endif %}
+
+          <details class="mt-3">
+            <summary class="small">Text we read from the file</summary>
+            <pre class="small mt-2" style="white-space: pre-wrap">{{ resume.raw_text }}</pre>
+          </details>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

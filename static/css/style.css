@@ -34,3 +34,33 @@ body { background-color: #F7F4F5; }
 .nav-icon { color: rgba(255, 255, 255, 0.75); font-size: 1.25rem; line-height: 1; padding: 8px 10px; border-radius: 6px; text-decoration: none; }
 .nav-icon:hover { color: #fff; background: rgba(255, 255, 255, 0.15); }
 .nav-icon.active { color: #fff; background: rgba(255, 255, 255, 0.25); }
+
+/* Resume match score (search results), like the prototype's score ring. */
+.match-score {
+  --c: #6c757d;
+  flex: 0 0 auto; width: 52px; height: 52px; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 700; font-size: 1.05rem; color: var(--c);
+  background:
+    radial-gradient(closest-side, #fff 78%, transparent 80% 100%),
+    conic-gradient(var(--c) calc(var(--p) * 1%), #E3DCDF 0);
+}
+.match-score.great { --c: #198754; }
+.match-score.good { --c: #70193D; }
+.match-score.fair { --c: #B8860B; }
+.match-score.poor { --c: #DC3545; }
+.match-bars { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
+.match-bars > span { display: inline-flex; align-items: center; gap: .4rem; }
+.match-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: #E3DCDF; overflow: hidden; }
+.match-bar > span { display: block; height: 100%; background: #70193D; }
+
+/* Clickable skill chips (templates/jobfinder/_skill_chip.html, static/js/skill-chips.js).
+   Colors come from Bootstrap classes in the markup; this only adds the click affordance. */
+.skill-chip { cursor: pointer; }
+.skill-chip:hover, .skill-chip:focus-visible { filter: brightness(.94); }
+.skill-chip:disabled { opacity: .6; cursor: progress; }
+.skill-notice {
+  position: fixed; left: 0; right: 0; bottom: 1rem; margin: 0 auto; z-index: 1080;
+  display: flex; align-items: center; gap: .75rem; width: fit-content; max-width: calc(100% - 2rem);
+  padding: .6rem .9rem; border-radius: .5rem; background: #212529; color: #fff; font-size: .9rem;
+}
+.skill-notice.error { background: #842029; }

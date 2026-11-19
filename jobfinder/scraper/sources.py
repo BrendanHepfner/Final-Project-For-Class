@@ -10,8 +10,8 @@ Aggregators:
                 for no more than a few calls a day, so it is never queried per search).
     GitHub    - community-kept internship / new-grad lists (SimplifyJobs, vanshb03).
                 No key; one JSON file per repo, downloaded with the boards.
-    Adzuna, USAJOBS, JSearch, Glassdoor - need API keys (team-wide in settings.py, or a
-                user's own on /profile/). Queried live with the search keywords; results
+    Adzuna, USAJOBS, JSearch, Glassdoor - need API keys (environment variables, read in
+                settings.py). Queried live with the search keywords; results
                 cached in JobFetchLog.
 """
 import logging
@@ -329,7 +329,7 @@ def fetch_github_list(http, repo):
 
 
 # Keyword sources take (http, query, location, keys). `keys` is a dict in settings.JOB_FETCH
-# naming (see conf.resolve_keys), so a user's own keys can be passed in.
+# naming (see conf.resolve_keys).
 
 def fetch_adzuna(http, query, location, keys):
     data = _get_json(

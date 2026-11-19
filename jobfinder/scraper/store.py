@@ -12,6 +12,7 @@ FETCHED_FIELDS = [
     "apply_url", "date_posted", "expires_at", "source", "board_id", "industry",
     "salary_min", "salary_max", "salary_text", "experience_level",
     "min_years_experience", "degree", "degree_required", "clearance",
+    "skills", "match_terms",  # reset when the text changes; matching.fill_match_features recomputes
 ]
 LIGHT_FIELDS = ["employer_id", "raw_data"]
 # Company fields a job source may fill in (see link_companies).
@@ -65,6 +66,8 @@ def to_fields(job, board=None):
         "degree": job.get("degree") or "",
         "degree_required": bool(job.get("degree_required")),
         "clearance": _cut(job.get("clearance"), "clearance"),
+        "skills": None,
+        "match_terms": None,
     }
 
 

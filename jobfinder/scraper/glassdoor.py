@@ -4,8 +4,8 @@ That project is a small web server that reads Glassdoor and answers JSON. Two wa
 
   1. Run it yourself (free, no key): clone the repo, `pip install -r requirements.txt`,
      `python run.py`, and set GLASSDOOR_API_URL=http://localhost:8000
-  2. The same API hosted on RapidAPI (free plan: 1,000 calls/month): set a RapidAPI key,
-     team-wide (GLASSDOOR_RAPIDAPI_KEY env var) or per user on /profile/.
+  2. The same API hosted on RapidAPI (free plan: 1,000 calls/month): set the
+     GLASSDOOR_RAPIDAPI_KEY environment variable.
 
 Used for:
   - extra job postings (sources.fetch_glassdoor -> /jobs/search)

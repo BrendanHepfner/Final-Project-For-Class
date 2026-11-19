@@ -252,6 +252,12 @@ class JobPosting(models.Model):
     degree_required = models.BooleanField(default=False)
     # The sentence fragment that mentions a security clearance. Blank if none.
     clearance = models.CharField(max_length=200, blank=True)
+    # For resume matching (jobfinder/matching/). Skills from the shared vocabulary found in
+    # the title + description, e.g. ["python", "sql"]; compare with Resume.skills.
+    # None = not computed yet (every refresh fills these in).
+    skills = models.JSONField(null=True, blank=True, default=None)
+    # Stem counts of the title + description, packed (matching.text.encode_terms). Internal.
+    match_terms = models.BinaryField(null=True, blank=True, editable=False)
     # When the fetcher first and most recently saw the posting on its source.
     first_seen = models.DateTimeField(default=timezone.now)
     last_seen = models.DateTimeField(null=True, blank=True)
@@ -318,43 +324,6 @@ class Application(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.job} ({self.get_status_display()})"
-
-
-class JobSearchSettings(models.Model):
-    """A user's own API keys for the optional job sources (entered on /profile/).
-
-    Blank fields fall back to the team-wide keys in settings.JOB_FETCH (environment
-    variables). Keys are stored as plain text, so only put free/test-tier keys here.
-    """
-
-    user = models.OneToOneField(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="job_settings"
-    )
-    adzuna_app_id = models.CharField("Adzuna app ID", max_length=100, blank=True)
-    adzuna_app_key = models.CharField("Adzuna app key", max_length=100, blank=True)
-    usajobs_api_key = models.CharField("USAJOBS API key", max_length=200, blank=True)
-    usajobs_email = models.EmailField("USAJOBS account email", blank=True)
-    # One RapidAPI key works for every RapidAPI API the account is subscribed to
-    # (JSearch and the hosted Glassdoor scraper).
-    rapidapi_key = models.CharField("RapidAPI key", max_length=200, blank=True)
-
-    class Meta:
-        verbose_name_plural = "job search settings"
-
-    def __str__(self):
-        return f"Job search settings for {self.user}"
-
-    def as_keys(self):
-        """Keys in settings.JOB_FETCH naming, without blanks."""
-        keys = {
-            "ADZUNA_APP_ID": self.adzuna_app_id,
-            "ADZUNA_APP_KEY": self.adzuna_app_key,
-            "USAJOBS_API_KEY": self.usajobs_api_key,
-            "USAJOBS_EMAIL": self.usajobs_email,
-            "JSEARCH_API_KEY": self.rapidapi_key,
-            "GLASSDOOR_RAPIDAPI_KEY": self.rapidapi_key,
-        }
-        return {k: v for k, v in keys.items() if v}
 
 
 class UserCompanySite(models.Model):

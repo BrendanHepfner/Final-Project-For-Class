@@ -8,9 +8,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from . import scraper
-from .forms import ApiKeysForm, ApplicationForm, CompanySiteForm, JobSearchForm
-from .models import Application, JobPosting, JobSearchSettings, UserCompanySite
+from . import matching, scraper
+from .forms import ApplicationForm, CompanySiteForm, JobSearchForm
+from .models import Application, JobPosting, UserCompanySite
 
 
 def home(request):
@@ -48,12 +48,15 @@ def search_jobs(request):
       - if company boards are older than BOARD_CACHE_HOURS, a background refresh starts;
       - if keyed job APIs are configured, the keywords are sent to them and the results saved.
     """
-    form = JobSearchForm(request.GET or None)
+    resumes = list(request.user.resumes.all()) if request.user.is_authenticated else []
+    form = JobSearchForm(request.GET or None, resumes=resumes)
     cleaned = form.cleaned_data if form.is_valid() else {}
+    # The resume to score results against: the one picked in the form, else the primary.
+    resume = next((r for r in resumes if str(r.pk) == str(cleaned.get("resume"))), resumes[0] if resumes else None)
 
     refreshing = scraper.refresh_in_background_if_stale()
-    # Team-wide API keys, overridden by the user's own (entered on /profile/).
-    keys = scraper.resolve_keys(request.user)
+    # API keys from the server's environment (see JOB_DATA.md).
+    keys = scraper.resolve_keys()
     q = cleaned.get("q")
     if q:
         scraper.search_keyword_sources(q, cleaned.get("location", ""), keys=keys)
@@ -89,8 +92,11 @@ def search_jobs(request):
     elif closing:
         jobs = jobs.filter(expires_at__lte=today + timedelta(days=int(closing)))
 
-    sort = cleaned.get("sort") or "newest"
-    order = SORT_ORDERS[sort]
+    default_sort = "match" if resume else "newest"
+    sort = cleaned.get("sort") or default_sort
+    if sort == "match" and not resume:
+        sort = "newest"
+    order = SORT_ORDERS.get(sort, SORT_ORDERS["newest"])
     if q:
         # Postings with every keyword in the title come first, then the chosen sort.
         title_match = Q()
@@ -106,7 +112,7 @@ def search_jobs(request):
     filter_count = sum(
         1 for key in ("job_type", "level", "arrangement", "posted", "closing") if cleaned.get(key)
     )
-    if sort != "newest":
+    if sort != default_sort:
         filter_count += 1
 
     # Autofill lists come only from postings still open in the database.
@@ -129,6 +135,17 @@ def search_jobs(request):
     # Scan once for the ordered ids (gives both the count and the order), then load
     # only this page's postings, instead of scanning again for COUNT(*) and for the page.
     ids = list(jobs.values_list("pk", flat=True))
+
+    # Pairing score of every result against the resume (jobfinder/matching/, same formula as
+    # the prototype). Cached, so paging through results doesn't recompute it.
+    fits = {}
+    if resume and ids:
+        levels = set(cleaned.get("level") or [])
+        fits = matching.score_results(
+            ids, resume, q or "", entry_level=bool(levels) and levels <= {"intern", "entry"},
+        )
+        if sort == "match":
+            ids.sort(key=lambda pk: -fits[pk]["score"])  # stable: ties keep the newest-first order
     page_obj = Paginator(ids, PAGE_SIZE).get_page(request.GET.get("page"))
     found = JobPosting.objects.select_related("employer").in_bulk(list(page_obj.object_list))
     page_obj.object_list = [found[pk] for pk in page_obj.object_list if pk in found]
@@ -137,6 +154,7 @@ def search_jobs(request):
     for job in page_obj:
         if job.employer_id in looked_up:
             job.employer = looked_up[job.employer_id]
+        job.fit = fits.get(job.pk)
 
     return render(
         request,
@@ -148,6 +166,7 @@ def search_jobs(request):
             "location_options": location_options,
             "filter_count": filter_count,
             "refreshing": refreshing,
+            "resume": resume,
         },
     )
 
@@ -156,13 +175,38 @@ def job_detail(request, pk):
     """/jobs/<pk>/ - one posting, with a Save button."""
     job = get_object_or_404(JobPosting.objects.select_related("employer"), pk=pk)
     if job.employer:
-        looked_up = scraper.ratings_for_results([job.employer], scraper.resolve_keys(request.user))
+        looked_up = scraper.ratings_for_results([job.employer], scraper.resolve_keys())
         job.employer = looked_up.get(job.employer_id, job.employer)
     saved = (
         request.user.is_authenticated
         and Application.objects.filter(user=request.user, job=job).exists()
     )
-    return render(request, "jobfinder/job_detail.html", {"job": job, "saved": saved})
+    return render(request, "jobfinder/job_detail.html", {
+        "job": job, "saved": saved, "comparison": _compare_to_resume(request.user, job),
+    })
+
+
+def _compare_to_resume(user, job):
+    """Skills / years / degree of the posting next to the user's primary resume."""
+    from documents.services import primary_resume
+
+    resume = primary_resume(user)
+    if resume is None:
+        return None
+    if job.skills is None:
+        job.skills, _ = matching.compute(job.title, job.description)
+    have = matching.resume_skills(resume)
+    wanted = set(job.skills)
+    rank = {"": 0, "associate": 1, "bachelor": 2, "master": 3, "phd": 4}
+    return {
+        "resume": resume,
+        "matched": sorted(wanted & have),
+        "missing": sorted(wanted - have),
+        "years_short": (job.min_years_experience is not None
+                        and job.min_years_experience > resume.total_yoe + 1),
+        "degree_short": bool(job.degree_required and job.degree
+                             and rank.get(job.degree, 0) > rank.get(resume.degree, 0)),
+    }
 
 
 @login_required
@@ -179,40 +223,18 @@ def save_job(request, pk):
 
 
 @login_required
-def user_information(request, keys_form=None, site_form=None):
-    """/profile/ - the logged-in user's basic information, their own job-API keys,
-    and the company careers sites they've added."""
-    settings_row = JobSearchSettings.objects.filter(user=request.user).first()
+def user_information(request, site_form=None):
+    """/profile/ - the logged-in user's basic information, resumes, and the company
+    careers sites they've added."""
     return render(
         request,
         "jobfinder/user_information.html",
         {
-            "keys_form": keys_form or ApiKeysForm(instance=settings_row or JobSearchSettings(user=request.user)),
             "site_form": site_form or CompanySiteForm(),
             "company_sites": request.user.company_sites.select_related("board"),
-            "team_sources": scraper.configured_keyword_sources(scraper.resolve_keys()),
+            "resumes": request.user.resumes.all(),
         },
     )
-
-
-@login_required
-@require_POST
-def save_api_keys(request):
-    """POST /profile/api-keys/ - save the user's own API keys."""
-    instance, _ = JobSearchSettings.objects.get_or_create(user=request.user)
-    form = ApiKeysForm(request.POST, instance=instance)
-    if not form.is_valid():
-        return user_information(request, keys_form=form)
-    form.save()
-    if form.cleaned_data.get("clear_keys"):
-        messages.success(request, "Your saved API keys were removed.")
-    else:
-        enabled = scraper.configured_keyword_sources(scraper.resolve_keys(request.user))
-        messages.success(
-            request,
-            "API keys saved. Searches will also use: " + (", ".join(enabled) or "nothing yet") + ".",
-        )
-    return redirect("jobfinder:user_information")
 
 
 @login_required
