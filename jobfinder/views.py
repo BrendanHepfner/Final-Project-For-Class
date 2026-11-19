@@ -36,11 +36,29 @@ def _suggestions(values):
 
 def search_jobs(request):
     """/search/ - list active postings, filtered by keyword, location, type, date and deadline."""
-    form = JobSearchForm(request.GET or None)
     active = JobPosting.objects.filter(is_active=True)
     jobs = active
-
     today = timezone.localdate()
+
+    # Autofill lists come only from postings still open in the database.
+    # Remote is its own filter, so locations that mention it are never suggested.
+    open_jobs = active.filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today))
+    title_options = _suggestions(
+        open_jobs.order_by("title").values_list("title", flat=True).distinct()[:200]
+    )
+    found_locations = (
+        open_jobs.exclude(location="")
+        .order_by("location")
+        .values_list("location", flat=True)
+        .distinct()[:200]
+    )
+    location_options = [
+        place for place in _suggestions(found_locations) if "remote" not in place.lower()
+    ]
+
+    form = JobSearchForm(
+        request.GET or None, title_options=title_options, location_options=location_options
+    )
     cleaned = form.cleaned_data if form.is_valid() else {}
 
     q = cleaned.get("q")
@@ -68,39 +86,12 @@ def search_jobs(request):
     sort = cleaned.get("sort") or "newest"
     jobs = jobs.order_by(*SORT_ORDERS[sort])
 
-    # How many filters are active, shown on the Filters button.
-    filter_count = sum(
-        1 for key in ("job_type", "arrangement", "posted", "closing") if cleaned.get(key)
-    )
-    if sort != "newest":
-        filter_count += 1
-
-    # Autofill lists come only from postings still open in the database.
-    # Remote is its own filter, so locations that mention it are never suggested.
-    open_jobs = active.filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today))
-    title_options = _suggestions(
-        open_jobs.order_by("title").values_list("title", flat=True).distinct()[:200]
-    )
-    found_locations = (
-        open_jobs.exclude(location="")
-        .order_by("location")
-        .values_list("location", flat=True)
-        .distinct()[:200]
-    )
-    location_options = [
-        place for place in _suggestions(found_locations) if "remote" not in place.lower()
-    ]
-
+    jobs = list(jobs)
+    count_label = f"{len(jobs)} posting{'' if len(jobs) == 1 else 's'}"
     return render(
         request,
         "jobfinder/search_jobs.html",
-        {
-            "form": form,
-            "jobs": jobs,
-            "title_options": title_options,
-            "location_options": location_options,
-            "filter_count": filter_count,
-        },
+        {"form": form, "jobs": jobs, "count_label": count_label},
     )
 
 
