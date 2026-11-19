@@ -1,4 +1,6 @@
 from django import forms
+from django.urls import reverse
+from django.utils.html import format_html, format_html_join
 
 from .models import Application, JobPosting
 
@@ -68,6 +70,84 @@ class JobSearchForm(forms.Form):
             ("oldest", "Oldest"),
         ],
     )
+
+    def __init__(self, *args, title_options=(), location_options=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.title_options = title_options
+        self.location_options = location_options
+
+    @property
+    def filter_count(self):
+        """How many filters are active, shown on the Filters button."""
+        cleaned = getattr(self, "cleaned_data", {}) if self.is_bound else {}
+        count = sum(
+            1 for key in ("job_type", "arrangement", "posted", "closing") if cleaned.get(key)
+        )
+        if cleaned.get("sort") not in (None, "", "newest"):
+            count += 1
+        return count
+
+    def _checkbox_group(self, name, heading):
+        boxes = format_html_join(
+            "",
+            '<div class="form-check">{} <label class="form-check-label" for="{}">{}</label></div>',
+            ((c.tag(), c.id_for_label, c.choice_label) for c in self[name]),
+        )
+        return format_html(
+            '<div class="col-6 col-md-4 col-lg"><span class="form-label d-block">{}</span>{}</div>',
+            heading,
+            boxes,
+        )
+
+    def _select(self, name):
+        field = self[name]
+        return format_html(
+            '<div class="col-6 col-md-4 col-lg">{} {}</div>', field.label_tag(), field
+        )
+
+    def filter_button(self):
+        """The 'Filters' toggle button, with a badge for the active filter count."""
+        badge = (
+            format_html(' <span class="badge text-bg-primary">{}</span>', self.filter_count)
+            if self.filter_count
+            else ""
+        )
+        return format_html(
+            '<button class="btn btn-outline-primary w-100" type="button" '
+            'data-bs-toggle="collapse" data-bs-target="#filterPanel" aria-controls="filterPanel">'
+            '<i class="bi bi-funnel"></i> Filters{}</button>',
+            badge,
+        )
+
+    def filter_panel(self):
+        """The collapsible panel holding every filter field."""
+        return format_html(
+            '<div class="collapse{} mt-3" id="filterPanel"><div class="card card-body">'
+            '<div class="row g-3">{}{}{}{}{}</div>'
+            '<div class="mt-3 d-flex gap-2">'
+            '<button type="submit" class="btn btn-primary">Apply filters</button>'
+            '<a class="btn btn-outline-secondary" href="{}">Clear all</a>'
+            "</div></div></div>",
+            " show" if self.filter_count else "",
+            self._checkbox_group("job_type", "Job type"),
+            self._checkbox_group("arrangement", "On-site / Remote"),
+            self._select("posted"),
+            self._select("closing"),
+            self._select("sort"),
+            reverse("jobfinder:search_jobs"),
+        )
+
+    def datalists(self):
+        """Autofill suggestion lists for the title and location boxes."""
+        def options(values):
+            return format_html_join("", '<option value="{}"></option>', ((v,) for v in values))
+
+        return format_html(
+            '<datalist id="job-title-options">{}</datalist>'
+            '<datalist id="location-options">{}</datalist>',
+            options(self.title_options),
+            options(self.location_options),
+        )
 
 
 class ApplicationForm(forms.ModelForm):
