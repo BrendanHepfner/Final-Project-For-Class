@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -80,7 +81,27 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
+        # The job fetcher writes from a background thread; wait for locks instead of failing.
+        "OPTIONS": {"timeout": 20},
     }
+}
+
+
+# Job fetcher (jobfinder/scraper/). Every key is optional; defaults are in
+# jobfinder/scraper/conf.py. API keys come from environment variables so they
+# never end up on GitHub. See JOB_DATA.md.
+JOB_FETCH = {
+    "AUTO_REFRESH": True,
+    "BOARD_CACHE_HOURS": 6,
+    "ADZUNA_APP_ID": os.environ.get("ADZUNA_APP_ID", ""),
+    "ADZUNA_APP_KEY": os.environ.get("ADZUNA_APP_KEY", ""),
+    "USAJOBS_API_KEY": os.environ.get("USAJOBS_API_KEY", ""),
+    "USAJOBS_EMAIL": os.environ.get("USAJOBS_EMAIL", ""),
+    "JSEARCH_API_KEY": os.environ.get("JSEARCH_API_KEY", ""),
+    # Glassdoor (jobs + company ratings) via github.com/omkarcloud/glassdoor-scraper:
+    # either the URL of a copy you run yourself, or a RapidAPI key for the hosted one.
+    "GLASSDOOR_API_URL": os.environ.get("GLASSDOOR_API_URL", ""),
+    "GLASSDOOR_RAPIDAPI_KEY": os.environ.get("GLASSDOOR_RAPIDAPI_KEY", ""),
 }
 
 

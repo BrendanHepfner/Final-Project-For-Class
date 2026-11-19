@@ -27,6 +27,42 @@
         <dt class="col-sm-3">On-site / Remote</dt>
         <dd class="col-sm-9">{{ job.get_work_arrangement_display }}</dd>
 
+        <dt class="col-sm-3">Salary</dt>
+        <dd class="col-sm-9">{{ job.salary_display|default:"Not listed" }}</dd>
+
+        {% if job.experience_level %}
+          <dt class="col-sm-3">Experience</dt>
+          <dd class="col-sm-9">
+            {{ job.get_experience_level_display }}{% if job.min_years_experience is not None %} &middot; {{ job.min_years_experience }}+ year{{ job.min_years_experience|pluralize }}{% endif %}
+          </dd>
+        {% endif %}
+
+        {% if job.degree %}
+          <dt class="col-sm-3">Degree</dt>
+          <dd class="col-sm-9">{{ job.get_degree_display }} ({% if job.degree_required %}required{% else %}preferred{% endif %})</dd>
+        {% endif %}
+
+        {% if job.clearance %}
+          <dt class="col-sm-3">Clearance</dt>
+          <dd class="col-sm-9"><span class="badge text-bg-danger">Mentions: {{ job.clearance }}</span></dd>
+        {% endif %}
+
+        {% if job.source != "manual" %}
+          <dt class="col-sm-3">Source</dt>
+          <dd class="col-sm-9">{{ job.get_source_display }}</dd>
+        {% endif %}
+
+        {% with copies=job.duplicates.all %}
+          {% if copies %}
+            <dt class="col-sm-3">Also listed on</dt>
+            <dd class="col-sm-9">
+              {% for copy in copies %}
+                {% if copy.apply_url %}<a href="{{ copy.apply_url }}" target="_blank" rel="noopener">{{ copy.get_source_display }}</a>{% else %}{{ copy.get_source_display }}{% endif %}{% if not forloop.last %}, {% endif %}
+              {% endfor %}
+            </dd>
+          {% endif %}
+        {% endwith %}
+
         <dt class="col-sm-3">Posted</dt>
         <dd class="col-sm-9">{% if job.date_posted %}{{ job.date_posted|date:"F j, Y" }}{% else %}Not listed{% endif %}</dd>
 
@@ -70,6 +106,52 @@
       </div>
     </div>
   </div>
+
+  {% with company=job.employer %}
+    {% if company.rating or company.website or company.industry or company.logo_url %}
+      <div class="card mt-3">
+        <div class="card-body">
+          <div class="d-flex align-items-center gap-3 mb-2">
+            {% if company.logo_url %}<img src="{{ company.logo_url }}" alt="" width="48" height="48" class="rounded border object-fit-contain">{% endif %}
+            <div>
+              <h2 class="h5 mb-0">About {{ company.name }}</h2>
+              {% if company.rating %}
+                <div>
+                  <i class="bi bi-star-fill text-warning"></i> <strong>{{ company.rating }}</strong> / 5
+                  {% if company.reviews_count %}<span class="text-body-secondary">from {{ company.reviews_count }} Glassdoor reviews</span>{% endif %}
+                </div>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if company.sub_ratings %}
+            <dl class="row small mb-2">
+              {% for label, value in company.sub_ratings %}
+                <dt class="col-sm-4 fw-normal">{{ label }}</dt><dd class="col-sm-8 mb-1">{{ value }}</dd>
+              {% endfor %}
+              {% if company.recommend_to_friend_rate is not None %}
+                <dt class="col-sm-4 fw-normal">Would recommend</dt><dd class="col-sm-8 mb-1">{{ company.recommend_to_friend_rate }}%</dd>
+              {% endif %}
+              {% if company.ceo_approval_rate is not None %}
+                <dt class="col-sm-4 fw-normal">CEO approval</dt><dd class="col-sm-8 mb-1">{{ company.ceo_approval_rate }}%{% if company.ceo_name %} ({{ company.ceo_name }}){% endif %}</dd>
+              {% endif %}
+            </dl>
+          {% endif %}
+
+          <p class="small text-body-secondary mb-2">
+            {% if company.industry %}{{ company.industry }}{% endif %}
+            {% if company.size %} &middot; {{ company.size }}{% endif %}
+            {% if company.headquarters %} &middot; HQ {{ company.headquarters }}{% endif %}
+            {% if company.founded_year %} &middot; Founded {{ company.founded_year }}{% endif %}
+          </p>
+          <div class="d-flex flex-wrap gap-2">
+            {% if company.website %}<a class="btn btn-sm btn-outline-secondary" href="{{ company.website }}" target="_blank" rel="noopener">Website</a>{% endif %}
+            {% if company.glassdoor_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ company.glassdoor_url }}" target="_blank" rel="noopener">Reviews on Glassdoor</a>{% endif %}
+          </div>
+        </div>
+      </div>
+    {% endif %}
+  {% endwith %}
 
   {% if job.description %}
     <div class="card mt-3">
