@@ -3,7 +3,7 @@ Sprint suggested jobs:
 
 Ben: Work on getting a scraper or API for the data, and make sure the database can store the scraped data, and write up how to access it.
 
-Thomas: Work on the front end, and make the new data displayable and accessable for the user. Also work on cleaning up CSS.
+Thomas: Work on the front end, and make the new data displayable and accessable for the user. Also work on cleaning up CSS. Create .exe file and pre-release for the web app.
 
 Jace: Improve the filtering to make sure the user can filter for what specific things are important to them in a timely manner. Also try to add some sort of acronym recognizer for job titles/types and locations.
 
