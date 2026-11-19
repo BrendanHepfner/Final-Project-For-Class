@@ -17,4 +17,103 @@
   </dl>
 
   <a class="btn btn-primary" href="{% url 'documents:resume_upload' %}">Upload a resume</a>
+
+  {# ---------------------------------------------------------------- careers sites #}
+  <div class="card mt-4" id="company-sites">
+    <div class="card-body">
+      <h2 class="h5">Company career sites</h2>
+      <p class="text-body-secondary">
+        Want jobs from a company we don't cover yet? Paste its careers page and we'll pull its
+        open postings into search for everyone. Works with sites run by Greenhouse, Lever,
+        Ashby, Workday and SmartRecruiters (most tech companies).
+      </p>
+
+      {% if company_sites %}
+        <ul class="list-group mb-3">
+          {% for site in company_sites %}
+            <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
+              <div>
+                <strong>{{ site.board.name }}</strong>
+                <span class="badge text-bg-light border ms-1">{{ site.board.get_ats_display }}</span>
+                <div class="small text-body-secondary">
+                  {{ site.url }} &middot; {{ site.board.job_count }} open posting{{ site.board.job_count|pluralize }}
+                  {% if site.board.last_error %}<span class="text-danger">&middot; last update failed</span>{% endif %}
+                </div>
+              </div>
+              <form method="post" action="{% url 'jobfinder:remove_company_site' site.pk %}" class="m-0">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+
+      <form method="post" action="{% url 'jobfinder:add_company_site' %}">
+        {% csrf_token %}
+        <div class="row g-2 align-items-end">
+          <div class="col-md-9">
+            {{ site_form.url.label_tag }} {{ site_form.url }}
+            {% for error in site_form.url.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-md-3">
+            <button type="submit" class="btn btn-primary w-100">Add site</button>
+          </div>
+        </div>
+        <div class="form-text">Finding the board and downloading its jobs can take a few seconds.</div>
+      </form>
+    </div>
+  </div>
+
+  {# ---------------------------------------------------------------- API keys #}
+  <div class="card mt-4" id="api-keys">
+    <div class="card-body">
+      <h2 class="h5">Job search API keys <span class="badge text-bg-light border">Optional</span></h2>
+      <p class="text-body-secondary">
+        Search already includes thousands of company postings without any keys. Free keys from
+        these services add more results when you search.
+        {% if team_sources %}The team has already set up: {{ team_sources|join:", " }}.{% endif %}
+        Keys are stored as plain text in our database, so only use free accounts.
+      </p>
+
+      <form method="post" action="{% url 'jobfinder:save_api_keys' %}">
+        {% csrf_token %}
+        {{ keys_form.non_field_errors }}
+        <div class="row g-3">
+          <div class="col-12"><h3 class="h6 mb-0">Adzuna</h3>
+            <div class="form-text">Sign up at <a href="https://developer.adzuna.com/signup" target="_blank" rel="noopener">developer.adzuna.com</a>; your app ID and key are on the dashboard.</div>
+          </div>
+          <div class="col-md-6">{{ keys_form.adzuna_app_id.label_tag }} {{ keys_form.adzuna_app_id }}</div>
+          <div class="col-md-6">{{ keys_form.adzuna_app_key.label_tag }} {{ keys_form.adzuna_app_key }}</div>
+
+          <div class="col-12"><h3 class="h6 mb-0">USAJOBS (federal jobs)</h3>
+            <div class="form-text">Request a key at <a href="https://developer.usajobs.gov/apirequest/" target="_blank" rel="noopener">developer.usajobs.gov</a>; it's emailed to you. Use the same email below.</div>
+          </div>
+          <div class="col-md-6">{{ keys_form.usajobs_api_key.label_tag }} {{ keys_form.usajobs_api_key }}</div>
+          <div class="col-md-6">
+            {{ keys_form.usajobs_email.label_tag }} {{ keys_form.usajobs_email }}
+            {% for error in keys_form.usajobs_email.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+          </div>
+
+          <div class="col-12"><h3 class="h6 mb-0">RapidAPI (JSearch + Glassdoor ratings)</h3>
+            <div class="form-text">
+              Make a free <a href="https://rapidapi.com/" target="_blank" rel="noopener">rapidapi.com</a> account, subscribe to the free plans of
+              <a href="https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch" target="_blank" rel="noopener">JSearch</a> and/or
+              <a href="https://rapidapi.com/OmkarCloud/api/best-glassdoor-scraper-free-1000-calls" target="_blank" rel="noopener">Glassdoor Scraper</a>,
+              then copy your <code>X-RapidAPI-Key</code>. One key covers both.
+            </div>
+          </div>
+          <div class="col-md-6">{{ keys_form.rapidapi_key.label_tag }} {{ keys_form.rapidapi_key }}</div>
+
+          <div class="col-12">
+            <div class="form-check">
+              {{ keys_form.clear_keys }}
+              <label class="form-check-label" for="{{ keys_form.clear_keys.id_for_label }}">{{ keys_form.clear_keys.label }}</label>
+            </div>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary mt-3">Save keys</button>
+      </form>
+    </div>
+  </div>
 {% endblock %}
