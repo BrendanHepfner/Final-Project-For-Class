@@ -32,6 +32,12 @@ class JobSearchForm(forms.Form):
         choices=JobPosting.JobType.choices,
         widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
     )
+    level = forms.MultipleChoiceField(
+        required=False,
+        label="Experience level",
+        choices=JobPosting.ExperienceLevel.choices,
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
+    )
     posted = forms.ChoiceField(
         required=False,
         label="Posted",
@@ -67,9 +73,22 @@ class JobSearchForm(forms.Form):
             ("expiring", "Expiring soon"),
             ("title", "A-Z"),
             ("company", "Company A-Z"),
+            ("rating", "Company rating"),
             ("oldest", "Oldest"),
         ],
     )
+    # Shown once the user has uploaded a resume (see __init__).
+    resume = forms.ChoiceField(required=False, label="Match against")
+
+    MATCH_SORT = ("match", "Best match")
+
+    def __init__(self, *args, resumes=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.has_resume = bool(resumes)
+        self.fields["resume"].choices = [(str(r.pk), r.name) for r in resumes]
+        if resumes:
+            self.fields["sort"].choices = [self.MATCH_SORT, *self.fields["sort"].choices]
+            self.fields["sort"].initial = "match"
 
     def __init__(self, *args, title_options=(), location_options=(), **kwargs):
         super().__init__(*args, **kwargs)
@@ -156,3 +175,19 @@ class ApplicationForm(forms.ModelForm):
         fields = ["status", "notes"]
         widgets = {"notes": forms.Textarea(attrs={"rows": 5})}
 
+
+class CompanySiteForm(forms.Form):
+    url = forms.CharField(
+        label="Company careers page",
+        max_length=500,
+        widget=forms.TextInput(attrs={"placeholder": "e.g. careers.roblox.com"}),
+    )
+
+    def clean_url(self):
+        from django.core.validators import URLValidator
+
+        from .scraper.sites import normalize_url
+
+        url = normalize_url(self.cleaned_data["url"])
+        URLValidator(schemes=["http", "https"])(url)
+        return url

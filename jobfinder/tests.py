@@ -1,3 +1,529 @@
-from django.test import TestCase
+from datetime import date, timedelta
+from io import StringIO
+from unittest import mock
 
-# Create your tests here.
+from django.core.management import call_command
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from . import scraper
+from .models import CompanyBoard, JobFetchLog, JobPosting
+from .scraper import enrich, sources
+from .scraper.store import save_jobs
+
+# Tests never touch the network: background refresh is off and keyed APIs have no keys.
+NO_FETCH = {"AUTO_REFRESH": False, "ENABLE_REMOTIVE": False, "GITHUB_LISTS": []}
+REAL_FETCH_GITHUB = sources.fetch_github_list
+
+
+def job(n, **extra):
+    """A normalized job dict like the ones sources.py returns."""
+    return {
+        "external_id": f"greenhouse:acme:{n}", "source": "greenhouse", "company": "Acme",
+        "title": f"Software Engineer {n}", "location": "Denver, CO",
+        "apply_url": f"https://example.com/jobs/{n}", "description": "Build things.",
+        "date_posted": date(2026, 11, 1), **extra,
+    }
+
+
+class ParserTests(TestCase):
+    def setUp(self):
+        self.board = CompanyBoard(name="Acme", ats="greenhouse", slug="acme", industry="Tech")
+
+    def test_greenhouse(self):
+        data = {"jobs": [{
+            "id": 7, "title": "Robotics Intern", "location": {"name": "Austin, TX"},
+            "absolute_url": "https://boards.greenhouse.io/acme/jobs/7",
+            "first_published": "2026-11-02T09:00:00-05:00",
+            "content": "&lt;p&gt;Pay: $40 - $50 per hour&lt;/p&gt;",
+        }]}
+        [j] = sources._greenhouse(self.board, data)
+        self.assertEqual(j["external_id"], "greenhouse:acme:7")
+        self.assertEqual(j["date_posted"], date(2026, 11, 2))
+        self.assertEqual(j["description"], "Pay: $40 - $50 per hour")
+        self.assertEqual(j["industry"], "Tech")
+
+    def test_lever_hourly_pay_is_yearly(self):
+        data = [{
+            "id": "abc", "text": "Technician", "hostedUrl": "https://jobs.lever.co/acme/abc",
+            "createdAt": 1793000000000, "categories": {"location": "Remote", "commitment": "Part-time"},
+            "descriptionPlain": "Fix robots.", "salaryRange": {"min": 20, "max": 25, "interval": "per-hour-wage"},
+            "workplaceType": "remote",
+        }]
+        [j] = sources._lever(self.board, data)
+        self.assertEqual((j["salary_min"], j["salary_max"]), (41600, 52000))
+        self.assertEqual(j["employment_type"], "Part-time")
+
+    def test_ashby_skips_unlisted(self):
+        data = {"jobs": [
+            {"id": "1", "title": "A", "jobUrl": "https://x/1", "isListed": True, "isRemote": True},
+            {"id": "2", "title": "B", "jobUrl": "https://x/2", "isListed": False},
+        ]}
+        self.assertEqual([j["title"] for j in sources._ashby(self.board, data)], ["A"])
+
+
+class EnrichTests(TestCase):
+    def test_salary_years_level_and_type(self):
+        j = enrich.enrich({
+            "title": "Senior Data Engineer", "location": "New York, NY (Hybrid)",
+            "description": "5+ years of experience. Bachelor's degree required. $150,000 - $180,000 a year.",
+        })
+        self.assertEqual((j["salary_min"], j["salary_max"]), (150000, 180000))
+        self.assertEqual(j["min_years_experience"], 5)
+        self.assertEqual(j["experience_level"], "senior")
+        self.assertEqual((j["degree"], j["degree_required"]), ("bachelor", True))
+        self.assertEqual(j["work_arrangement"], "hybrid")
+        self.assertEqual(j["job_type"], "full_time")
+
+    def test_intern_and_clearance(self):
+        j = enrich.enrich({"title": "Summer 2027 Intern", "description": "Must have TS/SCI."})
+        self.assertEqual(j["job_type"], "internship")
+        self.assertEqual(j["experience_level"], "intern")
+        self.assertEqual(j["clearance"], "TS/SCI")
+
+
+@override_settings(JOB_FETCH=NO_FETCH)
+class StoreAndRefreshTests(TestCase):
+    def setUp(self):
+        self.board = CompanyBoard.objects.create(name="Acme", ats="greenhouse", slug="acme")
+
+    def test_save_creates_then_updates(self):
+        self.assertEqual(save_jobs([job(1), job(2)], board=self.board), (2, 0))
+        self.assertEqual(save_jobs([job(1, title="Staff Engineer"), job(2)], board=self.board), (0, 1))
+        posting = JobPosting.objects.get(external_id="greenhouse:acme:1")
+        self.assertEqual(posting.title, "Staff Engineer")
+        self.assertEqual(posting.experience_level, "senior")
+        self.assertEqual(posting.board, self.board)
+
+    def test_refresh_hides_closed_postings_and_keeps_them(self):
+        with mock.patch.object(sources, "fetch_board", return_value=[job(1), job(2)]):
+            scraper.refresh_boards(boards=[self.board])
+        with mock.patch.object(sources, "fetch_board", return_value=[job(1)]):
+            summary = scraper.refresh_boards(boards=[self.board])
+        self.assertEqual(summary["closed"], 1)
+        self.assertFalse(JobPosting.objects.get(external_id="greenhouse:acme:2").is_active)
+        self.board.refresh_from_db()
+        self.assertEqual(self.board.job_count, 1)
+        self.assertIsNotNone(self.board.last_fetched)
+
+    def test_failed_board_is_recorded(self):
+        with mock.patch.object(sources, "fetch_board", side_effect=RuntimeError("404")):
+            summary = scraper.refresh_boards(boards=[self.board])
+        self.assertEqual(summary["failed"], 1)
+        self.board.refresh_from_db()
+        self.assertIn("404", self.board.last_error)
+
+    def test_only_stale_boards_refresh(self):
+        self.board.last_fetched = timezone.now()
+        self.board.save()
+        with mock.patch.object(sources, "fetch_board") as fetch:
+            scraper.refresh_boards()
+        fetch.assert_not_called()
+
+    def test_management_command(self):
+        out = StringIO()
+        with mock.patch.object(sources, "fetch_board", return_value=[job(1)]):
+            call_command("refresh_jobs", "--board", "acme", stdout=out)
+        self.assertIn("1 new", out.getvalue())
+        self.assertTrue(JobPosting.objects.filter(external_id="greenhouse:acme:1").exists())
+
+
+@override_settings(JOB_FETCH={**NO_FETCH, "ADZUNA_APP_ID": "id", "ADZUNA_APP_KEY": "key"})
+class KeywordSearchTests(TestCase):
+    def test_results_saved_and_cached(self):
+        found = [job(9, external_id="adzuna:9", source="adzuna")]
+        with mock.patch.dict(sources.KEYWORD_SOURCES,
+                             {"adzuna": (mock.Mock(return_value=found), ("ADZUNA_APP_ID",))}):
+            first = scraper.search_keyword_sources("Engineer", "Denver")
+            second = scraper.search_keyword_sources("engineer ", "denver")
+            fetch = sources.KEYWORD_SOURCES["adzuna"][0]
+        self.assertEqual(first, {"adzuna": "1 postings"})
+        self.assertEqual(second, {"adzuna": "cached"})
+        self.assertEqual(fetch.call_count, 1)
+        self.assertTrue(JobPosting.objects.filter(external_id="adzuna:9", source="adzuna").exists())
+        self.assertEqual(JobFetchLog.objects.get().query, "engineer")
+
+
+@override_settings(JOB_FETCH=NO_FETCH)
+class SearchViewTests(TestCase):
+    def setUp(self):
+        save_jobs([job(1), job(2, title="Data Science Intern")])
+        JobPosting.objects.create(title="Hidden", company="Acme", apply_url="https://x", is_active=False)
+
+    def test_fetched_postings_are_searchable(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"q": "intern"})
+        self.assertEqual([j.title for j in r.context["page_obj"]], ["Data Science Intern"])
+        self.assertContains(r, "<strong>Data Science Intern</strong>", html=False)
+
+    def test_level_filter_and_hidden_postings(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"level": "intern"})
+        self.assertEqual([j.title for j in r.context["page_obj"]], ["Data Science Intern"])
+        r = self.client.get(reverse("jobfinder:search_jobs"))
+        self.assertNotContains(r, "Hidden")
+
+    def test_pagination(self):
+        save_jobs([job(n) for n in range(10, 40)])
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"page": 2})
+        self.assertEqual(r.context["page_obj"].number, 2)
+        self.assertContains(r, "Page 2 of 2")
+
+    def test_background_refresh_starts_when_stale(self):
+        CompanyBoard.objects.create(name="Acme", ats="greenhouse", slug="acme")
+        with override_settings(JOB_FETCH={**NO_FETCH, "AUTO_REFRESH": True}), \
+                mock.patch("threading.Thread") as thread:
+            thread.return_value.is_alive.return_value = True
+            r = self.client.get(reverse("jobfinder:search_jobs"))
+        thread.return_value.start.assert_called_once()
+        self.assertTrue(r.context["refreshing"])
+        scraper.refresh._thread = None
+
+
+# ---------------------------------------------------------------- companies, Glassdoor, users
+
+from decimal import Decimal  # noqa: E402
+
+from django.contrib.auth import get_user_model  # noqa: E402
+
+from .models import Company, UserCompanySite, company_key  # noqa: E402
+from .scraper import glassdoor, sites  # noqa: E402
+from .scraper.conf import resolve_keys  # noqa: E402
+
+
+class FakeResponse:
+    def __init__(self, data, status=200, url="https://example.com", text=""):
+        self._data, self.status_code, self.url, self.text = data, status, url, text
+        self.ok = status < 400
+
+    def json(self):
+        return self._data
+
+    def raise_for_status(self):
+        if not self.ok:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+
+GLASSDOOR_DETAILS = {
+    "id": 9079, "name": "Acme", "link": "https://www.glassdoor.com/Overview/acme.htm",
+    "website": "https://acme.example", "logo": "https://img.example/acme.png",
+    "headquarters": "Denver, CO", "size": "1001 to 5000 Employees", "founded_year": 1999,
+    "industry": {"id": 1, "name": "Software"}, "ceo": {"name": "Wile E."},
+    "counts": {"reviews": 1234},
+    "ratings": {"overall": 4.26, "work_life_balance": 3.9, "career_opportunities": 4.0,
+                "recommend_to_friend_rate": 0.81, "ceo_approval_rate": 92},
+}
+
+
+@override_settings(JOB_FETCH=NO_FETCH)
+class CompanyTests(TestCase):
+    def test_company_key(self):
+        self.assertEqual(company_key("Stripe, Inc."), company_key("stripe"))
+        self.assertEqual(company_key("The Boeing Company"), "boeing")
+
+    def test_postings_link_to_one_company_and_keep_raw_data(self):
+        save_jobs([job(1, raw_data={"id": 1, "metadata": ["x"]}), job(2, company="Acme, Inc.")])
+        self.assertEqual(Company.objects.count(), 1)
+        self.assertEqual(Company.objects.get().postings.count(), 2)
+        posting = JobPosting.objects.get(external_id="greenhouse:acme:1")
+        self.assertEqual(posting.raw_data["metadata"], ["x"])
+        # A raw-only change is saved without counting as a content update.
+        self.assertEqual(save_jobs([job(1, raw_data={"id": 1, "metadata": ["y"]})]), (0, 0))
+        posting.refresh_from_db()
+        self.assertEqual(posting.raw_data["metadata"], ["y"])
+
+    def test_listing_employer_info_fills_company(self):
+        save_jobs([job(1, employer_info={"rating": Decimal("4.1"), "logo_url": "https://l.example/a.png"})])
+        company = Company.objects.get()
+        self.assertEqual((company.rating, company.logo_url), (Decimal("4.1"), "https://l.example/a.png"))
+
+
+class GlassdoorParsingTests(TestCase):
+    def test_details_fields(self):
+        f = glassdoor.details_fields(GLASSDOOR_DETAILS)
+        self.assertEqual(f["rating"], Decimal("4.3"))
+        self.assertEqual(f["rating_work_life_balance"], Decimal("3.9"))
+        self.assertEqual((f["recommend_to_friend_rate"], f["ceo_approval_rate"]), (81, 92))
+        self.assertEqual((f["industry"], f["founded_year"], f["reviews_count"]), ("Software", 1999, 1234))
+        self.assertEqual(f["glassdoor_data"]["id"], 9079)
+
+    def test_job_search(self):
+        http = mock.Mock()
+        http.get.return_value = FakeResponse({"jobs": [{
+            "id": 555, "title": "Data Analyst", "link": "https://www.glassdoor.com/job-listing/555",
+            "company": {"id": 9079, "name": "Acme", "rating": 4.2, "link": "https://gd/acme"},
+            "location": {"name": "Denver, CO"}, "posted_days_ago": 2, "snippet": "SQL and Python.",
+            "salary": {"min": 30, "max": 40, "currency": "USD", "period": "HOURLY"},
+        }]})
+        [j] = sources.fetch_glassdoor(http, "data analyst", "Denver", {"GLASSDOOR_API_URL": "http://gd:8000"})
+        self.assertEqual(http.get.call_args.args[0], "http://gd:8000/jobs/search")
+        self.assertEqual(j["external_id"], "glassdoor:555")
+        self.assertEqual((j["salary_min"], j["salary_max"]), (62400, 83200))
+        self.assertEqual(j["date_posted"], timezone.localdate() - timedelta(days=2))
+        self.assertEqual(j["employer_info"]["rating"], Decimal("4.2"))
+
+    def test_rapidapi_headers(self):
+        url, headers = glassdoor.base({"GLASSDOOR_RAPIDAPI_KEY": "k"})
+        self.assertTrue(url.startswith("https://"))
+        self.assertEqual(headers["X-RapidAPI-Key"], "k")
+        self.assertEqual(glassdoor.base({}), (None, None))
+
+
+@override_settings(JOB_FETCH={**NO_FETCH, "GLASSDOOR_API_URL": "http://gd:8000"})
+class RatingTests(TestCase):
+    def setUp(self):
+        save_jobs([job(1)])
+        self.details = mock.patch.object(
+            glassdoor, "company_details", return_value=glassdoor.details_fields(GLASSDOOR_DETAILS))
+
+    def test_search_fetches_ratings_for_results_once(self):
+        with self.details as details:
+            r = self.client.get(reverse("jobfinder:search_jobs"))
+            self.client.get(reverse("jobfinder:search_jobs"))
+        self.assertContains(r, "bi-star-fill")  # shown on the same page it was fetched for
+        self.assertContains(r, "4.3")
+        self.assertEqual(details.call_count, 1)  # cached on the Company afterwards
+        self.assertEqual(Company.objects.get().glassdoor_id, "9079")
+
+    def test_board_refresh_does_not_fetch_ratings(self):
+        with self.details as details, mock.patch.object(sources, "fetch_board", return_value=[job(1)]):
+            scraper.refresh_all(force=True)
+        details.assert_not_called()
+        self.assertTrue(JobPosting.objects.filter(board__isnull=False).exists())
+
+    def test_detail_page_shows_company_card(self):
+        with self.details:
+            r = self.client.get(JobPosting.objects.get().get_absolute_url())
+        self.assertContains(r, "About Acme")
+        self.assertContains(r, "Work/life balance")
+
+    def test_not_found_is_remembered(self):
+        with mock.patch.object(glassdoor, "company_details", return_value=None) as details:
+            self.client.get(reverse("jobfinder:search_jobs"))
+            self.client.get(reverse("jobfinder:search_jobs"))
+        self.assertEqual(details.call_count, 1)
+        self.assertEqual(Company.objects.get().glassdoor_error, "Not found on Glassdoor")
+
+    @override_settings(JOB_FETCH=NO_FETCH)
+    def test_no_lookups_without_glassdoor(self):
+        with self.details as details:
+            self.client.get(reverse("jobfinder:search_jobs"))
+        details.assert_not_called()
+
+
+@override_settings(JOB_FETCH={**NO_FETCH, "JSEARCH_API_KEY": "team-key"})
+class ApiKeyTests(TestCase):
+    def test_keys_come_from_settings(self):
+        keys = resolve_keys()
+        self.assertEqual(keys["JSEARCH_API_KEY"], "team-key")
+        self.assertEqual(keys["ADZUNA_APP_KEY"], "")
+
+    def test_search_passes_the_keys(self):
+        with mock.patch.object(scraper, "search_keyword_sources", return_value={}) as search:
+            self.client.get(reverse("jobfinder:search_jobs"), {"q": "nurse"})
+        self.assertEqual(search.call_args.kwargs["keys"]["JSEARCH_API_KEY"], "team-key")
+
+
+class SiteDetectionTests(TestCase):
+    def test_find_in_text(self):
+        cases = {
+            "https://boards.greenhouse.io/roblox": ("greenhouse", "roblox"),
+            '<iframe src="https://boards.greenhouse.io/embed/job_board?for=acme">': ("greenhouse", "acme"),
+            "https://jobs.lever.co/palantir/123": ("lever", "palantir"),
+            "https://jobs.ashbyhq.com/openai": ("ashby", "openai"),
+            "https://careers.smartrecruiters.com/BoschGroup": ("smartrecruiters", "BoschGroup"),
+            "https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite":
+                ("workday", "nvidia/NVIDIAExternalCareerSite"),
+        }
+        for text, (ats, slug) in cases.items():
+            found = sites.find_in_text(text)
+            self.assertEqual((found["ats"], found["slug"]), (ats, slug), text)
+
+    def test_guess_slugs(self):
+        self.assertEqual(sites.guess_slugs("https://careers.roblox.com/jobs")[0], "roblox")
+        self.assertEqual(sites.guess_slugs("https://www.figma.com/careers/")[0], "figma")
+
+    def test_detect_by_guessing(self):
+        def get(url, **kwargs):
+            if url.startswith("https://careers.roblox.com"):
+                return FakeResponse(None, text="<html>no links</html>", url=url)
+            if url == "https://boards-api.greenhouse.io/v1/boards/roblox":
+                return FakeResponse({"name": "Roblox"})
+            return FakeResponse({}, status=404)
+
+        http = mock.Mock()
+        http.get.side_effect = get
+        found = sites.detect_board(http, "careers.roblox.com")
+        self.assertEqual((found["ats"], found["slug"]), ("greenhouse", "roblox"))
+
+    def test_unsupported(self):
+        http = mock.Mock()
+        http.get.return_value = FakeResponse({}, status=404)
+        with self.assertRaises(sites.SiteNotSupported):
+            sites.detect_board(http, "https://example.org/careers")
+
+    def test_workday_parser(self):
+        board = CompanyBoard(name="NVIDIA", ats="workday", slug="nvidia/Ext", host="nvidia.wd5.myworkdayjobs.com")
+        http = mock.Mock()
+        http.post.return_value = FakeResponse({"total": 1, "jobPostings": [{
+            "title": "GPU Intern", "externalPath": "/job/US-CA/GPU-Intern_JR1", "locationsText": "US, CA",
+            "postedOn": "Posted 3 Days Ago"}]})
+        [j] = sources.fetch_board(http, board)
+        self.assertEqual(j["external_id"], "workday:nvidia/Ext:JR1")
+        self.assertEqual(j["apply_url"], "https://nvidia.wd5.myworkdayjobs.com/Ext/job/US-CA/GPU-Intern_JR1")
+        self.assertEqual(j["date_posted"], timezone.localdate() - timedelta(days=3))
+
+
+@override_settings(JOB_FETCH=NO_FETCH)
+class CompanySiteViewTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("griz", password="pw-12345678")
+        self.client.force_login(self.user)
+
+    def test_add_and_remove_site(self):
+        found = {"ats": "greenhouse", "slug": "roblox", "host": "", "name": "Roblox"}
+        rjob = job(1, external_id="greenhouse:roblox:1", company="Roblox")
+        with mock.patch.object(sites, "detect_board", return_value=found), \
+                mock.patch.object(sources, "fetch_board", return_value=[rjob]):
+            r = self.client.post(reverse("jobfinder:add_company_site"), {"url": "careers.roblox.com"}, follow=True)
+        self.assertContains(r, "Added Roblox")
+        site = UserCompanySite.objects.get(user=self.user)
+        self.assertEqual(site.url, "https://careers.roblox.com")
+        self.assertTrue(JobPosting.objects.filter(board=site.board, is_active=True).exists())
+
+        self.client.post(reverse("jobfinder:remove_company_site", args=[site.pk]))
+        board = CompanyBoard.objects.get(slug="roblox")
+        self.assertFalse(board.is_active)
+        self.assertFalse(JobPosting.objects.filter(board=board, is_active=True).exists())
+
+    def test_unsupported_site_shows_error(self):
+        with mock.patch.object(sites, "detect_board", side_effect=sites.SiteNotSupported("Nope.")):
+            r = self.client.post(reverse("jobfinder:add_company_site"), {"url": "example.org"})
+        self.assertContains(r, "Nope.")
+        self.assertFalse(UserCompanySite.objects.exists())
+
+    def test_cannot_remove_someone_elses_site(self):
+        other = get_user_model().objects.create_user("other", password="pw-12345678")
+        board = CompanyBoard.objects.create(name="X", ats="lever", slug="x", careers_url="https://x.com")
+        site = UserCompanySite.objects.create(user=other, board=board, url="https://x.com")
+        r = self.client.post(reverse("jobfinder:remove_company_site", args=[site.pk]))
+        self.assertEqual(r.status_code, 404)
+
+
+class DedupeTests(TestCase):
+    """Same title + company, and location/salary where both postings list them."""
+
+    def post(self, n, **extra):
+        fields = {"title": "Software Engineer", "company": "Acme", "location": "Denver, CO",
+                  "description": "x", "source": "greenhouse", "external_id": f"t:{n}",
+                  "date_posted": date(2026, 11, 1)}
+        fields.update(extra)
+        return JobPosting.objects.create(**fields)
+
+    def dup_of(self, posting):
+        posting.refresh_from_db()
+        return posting.duplicate_of_id
+
+    def test_normalizing(self):
+        from .scraper import dedupe
+        self.assertEqual(dedupe.norm_title("Software Engineer, II!"), dedupe.norm_title("software engineer ii"))
+        self.assertEqual(dedupe.norm_place("Denver, Colorado, United States"), ("denver", "co"))
+        self.assertEqual(dedupe.norm_place("Remote (USA)"), ("remote", "us"))
+        self.assertEqual(dedupe.norm_place("United States"), ("us", ""))  # its own place, not a wildcard
+        self.assertIsNone(dedupe.norm_place(""))
+        self.assertTrue(dedupe.salaries_match((100000, 120000), (102000, 121000)))
+        self.assertFalse(dedupe.salaries_match((100000, 120000), (130000, 150000)))
+
+    def test_same_job_from_aggregator_is_hidden_behind_company_board(self):
+        board = self.post(1, salary_min=100000, salary_max=120000)
+        copy = self.post(2, company="Acme, Inc.", title="software engineer", source="adzuna",
+                         location="Denver, Colorado, United States", date_posted=date(2026, 11, 5))
+        self.assertEqual(scraper.mark_duplicates(), 1)
+        self.assertEqual(self.dup_of(copy), board.pk)  # board copy wins even though older
+        self.assertIsNone(self.dup_of(board))
+
+    def test_missing_fields_are_skipped_but_different_values_are_not(self):
+        base = self.post(1, salary_min=100000, salary_max=120000)
+        no_location = self.post(2, location="")
+        other_city = self.post(3, location="Austin, TX")
+        other_pay = self.post(4, salary_min=150000, salary_max=170000)
+        other_company = self.post(5, company="Globex")
+        scraper.mark_duplicates()
+        self.assertEqual(self.dup_of(no_location), base.pk)
+        self.assertIsNone(self.dup_of(other_city))
+        self.assertIsNone(self.dup_of(other_pay))
+        self.assertIsNone(self.dup_of(other_company))
+
+    def test_closed_canonical_frees_its_duplicates(self):
+        first = self.post(1)
+        second = self.post(2, source="jsearch")
+        scraper.mark_duplicates()
+        self.assertEqual(self.dup_of(second), first.pk)
+        JobPosting.objects.filter(pk=first.pk).update(is_active=False)
+        scraper.mark_duplicates()
+        self.assertIsNone(self.dup_of(second))
+        self.assertIsNone(self.dup_of(first))
+
+    @override_settings(JOB_FETCH=NO_FETCH)
+    def test_search_shows_one_copy(self):
+        self.post(1)
+        self.post(2, source="adzuna")
+        scraper.mark_duplicates()
+        response = self.client.get(reverse("jobfinder:search_jobs"), {"q": "software"})
+        self.assertEqual(response.context["page_obj"].paginator.count, 1)
+
+
+class GitHubListTests(TestCase):
+    """SimplifyJobs-style listings.json repos."""
+
+    def listing(self, **extra):
+        return {"id": "abc-123", "company_name": "Acme", "title": "Software Engineer",
+                "locations": ["Denver, CO", "Remote in USA"], "url": "https://acme.com/apply/1",
+                "date_posted": int(timezone.now().timestamp()), "active": True, "is_visible": True,
+                "degrees": ["Master's", "Bachelor's"], "category": "Software", "sponsorship": "Other",
+                **extra}
+
+    def fetch(self, repo, records):
+        with mock.patch.object(sources, "_get_json", return_value=records):
+            return REAL_FETCH_GITHUB(None, repo)
+
+    def test_new_grad_listing(self):
+        old = self.listing(id="old", date_posted=int(timezone.now().timestamp()) - 400 * 86400)
+        closed = self.listing(id="closed", active=False)
+        [j] = self.fetch("SimplifyJobs/New-Grad-Positions", [self.listing(), old, closed])
+        self.assertEqual(j["external_id"], "github:SimplifyJobs:abc-123")
+        self.assertEqual(j["location"], "Denver, CO; Remote in USA")
+        self.assertEqual(j["raw_data"]["sponsorship"], "Other")
+        save_jobs([j])
+        posting = JobPosting.objects.get()
+        self.assertEqual(posting.source, "github")
+        self.assertEqual(posting.experience_level, "entry")  # plain title, but it's a new-grad list
+        self.assertEqual(posting.job_type, "full_time")
+        self.assertEqual(posting.degree, "bachelor")
+
+    def test_internship_listing(self):
+        [j] = self.fetch("SimplifyJobs/Summer2027-Internships",
+                         [self.listing(title="Data Analyst", terms=["Summer 2027"])])
+        save_jobs([j])
+        posting = JobPosting.objects.get()
+        self.assertEqual(posting.experience_level, "intern")
+        self.assertEqual(posting.job_type, "internship")
+
+    @override_settings(JOB_FETCH={**NO_FETCH, "GITHUB_LISTS": ["a/one", "b/two"]})
+    def test_refresh_closes_dropped_listings_only_when_every_list_loaded(self):
+        def fake(http, repo):
+            if repo == "b/two":
+                raise RuntimeError("down")
+            return self.fetch(repo, [self.listing()])
+
+        JobPosting.objects.create(title="Gone", company="X", source="github", external_id="github:a:gone",
+                                  last_seen=timezone.now() - timedelta(days=1),
+                                  description="")
+        with mock.patch.object(sources, "fetch_github_list", side_effect=fake):
+            scraper.refresh_github_lists(force=True)
+        self.assertTrue(JobPosting.objects.get(external_id="github:a:gone").is_active)  # b/two failed
+
+        with mock.patch.object(sources, "fetch_github_list",
+                               side_effect=lambda http, repo: self.fetch(repo, [self.listing()])):
+            scraper.refresh_github_lists(force=True)
+        self.assertFalse(JobPosting.objects.get(external_id="github:a:gone").is_active)
+        self.assertTrue(JobPosting.objects.get(external_id="github:a:abc-123").is_active)
