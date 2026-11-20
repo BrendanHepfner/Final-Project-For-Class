@@ -1,0 +1,3 @@
+{# A clickable skill. have: the resume has it (click to remove); otherwise click to add. See static/js/skill-chips.js. #}
+<button type="button" class="badge rounded-pill border bg-transparent skill-chip {% if have %}have text-bg-success-subtle text-success-emphasis border-success-subtle{% else %}missing text-bg-danger-subtle text-danger-emphasis border-danger-subtle{% endif %} me-1" data-skill="{{ s }}"
+        title="{% if have %}On your resume. Click to remove “{{ s }}” from your skills{% else %}Not on your resume. Click to add “{{ s }}” to your skills{% endif %}"><span class="skill-mark">{% if have %}&check;{% else %}&cross;{% endif %}</span> {{ s }}</button>
