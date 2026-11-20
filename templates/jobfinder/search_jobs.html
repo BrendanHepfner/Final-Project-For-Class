@@ -9,91 +9,25 @@
       <div class="col-md-4">{{ form.q.label_tag }} {{ form.q }}</div>
       <div class="col-md-4">{{ form.location.label_tag }} {{ form.location }}</div>
       <div class="col-6 col-md-2 d-flex align-items-end">
-        <button class="btn btn-outline-primary w-100" type="button" data-bs-toggle="collapse" data-bs-target="#filterPanel" aria-controls="filterPanel">
-          <i class="bi bi-funnel"></i> Filters{% if filter_count %} <span class="badge text-bg-primary">{{ filter_count }}</span>{% endif %}
-        </button>
+        {{ form.filter_button }}
       </div>
       <div class="col-6 col-md-2 d-flex align-items-end">
         <button type="submit" class="btn btn-primary w-100">Search</button>
       </div>
     </div>
 
-    <div class="collapse {% if filter_count %}show{% endif %} mt-3" id="filterPanel">
-      <div class="card card-body">
-        <div class="row g-3">
-          <div class="col-6 col-md-4 col-lg">
-            <span class="form-label d-block">Job type</span>
-            {% for choice in form.job_type %}
-              <div class="form-check">
-                {{ choice.tag }}
-                <label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label>
-              </div>
-            {% endfor %}
-          </div>
-          <div class="col-6 col-md-4 col-lg">
-            <span class="form-label d-block">On-site / Remote</span>
-            {% for choice in form.arrangement %}
-              <div class="form-check">
-                {{ choice.tag }}
-                <label class="form-check-label" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label>
-              </div>
-            {% endfor %}
-          </div>
-          <div class="col-6 col-md-4 col-lg">{{ form.posted.label_tag }} {{ form.posted }}</div>
-          <div class="col-6 col-md-4 col-lg">{{ form.closing.label_tag }} {{ form.closing }}</div>
-          <div class="col-6 col-md-4 col-lg">{{ form.sort.label_tag }} {{ form.sort }}</div>
-        </div>
-        <div class="mt-3 d-flex gap-2">
-          <button type="submit" class="btn btn-primary">Apply filters</button>
-          <a class="btn btn-outline-secondary" href="{% url 'jobfinder:search_jobs' %}">Clear all</a>
-        </div>
-      </div>
-    </div>
-
-    <datalist id="job-title-options">
-      {% for title in title_options %}<option value="{{ title }}"></option>{% endfor %}
-    </datalist>
-    <datalist id="location-options">
-      {% for place in location_options %}<option value="{{ place }}"></option>{% endfor %}
-    </datalist>
+    {{ form.filter_panel }}
+    {{ form.datalists }}
   </form>
 
-  <script>
-    // Location suggestions only appear once at least 3 characters have been typed.
-    (function () {
-      const input = document.getElementById("id_location");
-      const list = document.getElementById("location-options");
-      if (!input || !list) return;
-      const all = Array.from(list.options).map(option => option.value);
-      function update() {
-        list.replaceChildren();
-        if (input.value.trim().length >= 3) {
-          all.forEach(value => {
-            const option = document.createElement("option");
-            option.value = value;
-            list.appendChild(option);
-          });
-        }
-      }
-      input.addEventListener("input", update);
-      update();
-    })();
-  </script>
-
-  <h2 class="h5 mb-3">{{ jobs|length }} posting{{ jobs|length|pluralize }}</h2>
+  <h2 class="h5 mb-3">{{ count_label }}</h2>
   <div class="list-group">
     {% for job in jobs %}
       <div class="list-group-item d-flex justify-content-between align-items-center gap-3">
         <div>
           <strong>{{ job.title }}</strong>
           <span class="badge text-bg-secondary ms-2">{{ job.get_job_type_display }}</span>
-          {% if job.expires_at %}
-            {% if job.days_left <= 7 %}
-              <span class="badge text-bg-warning ms-1">Closes {{ job.expires_at|date:"M j" }}</span>
-            {% else %}
-              <span class="badge text-bg-light border ms-1">Closes {{ job.expires_at|date:"M j" }}</span>
-            {% endif %}
-          {% endif %}
+          {{ job.closing_badge }}
           <div class="text-body-secondary">{{ job.company }}{% if job.location %} &middot; {{ job.location }}{% endif %}</div>
         </div>
         <a class="btn btn-outline-primary btn-sm" href="{{ job.get_absolute_url }}">View</a>

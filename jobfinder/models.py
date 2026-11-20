@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateformat import format as date_format
+from django.utils.html import format_html
 
 
 class JobPosting(models.Model):
@@ -62,6 +64,17 @@ class JobPosting(models.Model):
         if self.expires_at is None:
             return None
         return (self.expires_at - timezone.localdate()).days
+
+    def closing_badge(self):
+        """Badge showing the closing date, highlighted when it is a week or less away."""
+        if self.expires_at is None:
+            return ""
+        style = "text-bg-warning" if self.days_left <= 7 else "text-bg-light border"
+        return format_html(
+            '<span class="badge {} ms-1">Closes {}</span>',
+            style,
+            date_format(self.expires_at, "M j"),
+        )
 
 
 class Application(models.Model):
