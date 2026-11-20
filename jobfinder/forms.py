@@ -82,27 +82,28 @@ class JobSearchForm(forms.Form):
 
     MATCH_SORT = ("match", "Best match")
 
-    def __init__(self, *args, resumes=(), **kwargs):
+    def __init__(self, *args, resumes=(), title_options=(), location_options=(), **kwargs):
         super().__init__(*args, **kwargs)
+        self.title_options = title_options
+        self.location_options = location_options
         self.has_resume = bool(resumes)
         self.fields["resume"].choices = [(str(r.pk), r.name) for r in resumes]
         if resumes:
             self.fields["sort"].choices = [self.MATCH_SORT, *self.fields["sort"].choices]
             self.fields["sort"].initial = "match"
 
-    def __init__(self, *args, title_options=(), location_options=(), **kwargs):
-        super().__init__(*args, **kwargs)
-        self.title_options = title_options
-        self.location_options = location_options
-
     @property
     def filter_count(self):
         """How many filters are active, shown on the Filters button."""
         cleaned = getattr(self, "cleaned_data", {}) if self.is_bound else {}
         count = sum(
-            1 for key in ("job_type", "arrangement", "posted", "closing") if cleaned.get(key)
+            1
+            for key in ("job_type", "level", "arrangement", "posted", "closing")
+            if cleaned.get(key)
         )
-        if cleaned.get("sort") not in (None, "", "newest"):
+        # Best match is the default order once a resume is uploaded, so it isn't a filter.
+        default_sort = "match" if self.has_resume else "newest"
+        if cleaned.get("sort") not in (None, "", default_sort):
             count += 1
         return count
 
