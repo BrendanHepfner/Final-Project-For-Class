@@ -9,9 +9,7 @@
       <div class="col-md-4">{{ form.q.label_tag }} {{ form.q }}</div>
       <div class="col-md-4">{{ form.location.label_tag }} {{ form.location }}</div>
       <div class="col-6 col-md-2 d-flex align-items-end">
-        <button class="btn btn-outline-primary w-100" type="button" data-bs-toggle="collapse" data-bs-target="#filterPanel" aria-controls="filterPanel">
-          <i class="bi bi-funnel"></i> Filters{% if filter_count %} <span class="badge text-bg-primary">{{ filter_count }}</span>{% endif %}
-        </button>
+        {{ form.filter_button }}
       </div>
       <div class="col-6 col-md-2 d-flex align-items-end">
         <button type="submit" class="btn btn-primary w-100">Search</button>

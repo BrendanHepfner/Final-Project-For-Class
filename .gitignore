@@ -3,3 +3,8 @@ __pycache__/
 db.sqlite3
 # Uploaded resumes (personal data). Never commit.
 media/
+
+# PyInstaller output
+build/
+dist/
+*.spec
