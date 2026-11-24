@@ -5,13 +5,19 @@ See JOB_DATA.md at the project root for how the data is stored and how to query 
     from jobfinder import scraper
     scraper.refresh_all()                                   # company boards + Remotive + GitHub lists
     scraper.search_keyword_sources("data analyst", "Denver")  # keyed APIs, if configured
-    scraper.ratings_for_results(companies, keys)            # Glassdoor ratings for search results
+    scraper.start_keyword_search("data analyst", "Denver")    # same, on a background thread
+    scraper.start_ratings(companies)                        # Glassdoor ratings, same way
 """
+from .background import (  # noqa: F401
+    keyword_search_status,
+    ratings_running,
+    start_keyword_search,
+    start_ratings,
+)
 from .conf import resolve_keys  # noqa: F401
 from .dedupe import mark_duplicates  # noqa: F401
 from .refresh import (  # noqa: F401
     is_refreshing,
-    ratings_for_results,
     refresh_all,
     refresh_boards,
     refresh_company_ratings,

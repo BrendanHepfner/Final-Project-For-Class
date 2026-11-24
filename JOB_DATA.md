@@ -66,13 +66,15 @@ User hits /search/?q=data+analyst&location=Denver
    │                                                      download boards + Remotive + GitHub lists
    │                                                      → save to JobPosting
    ├─ 2. Keyed APIs configured (API key env vars set)?
-   │        ──yes──►  ask Adzuna/USAJOBS/JSearch/Glassdoor for "data analyst"
-   │                  → save to JobPosting (skipped if cached)
+   │        ──yes──►  start background thread: ask Adzuna/USAJOBS/JSearch/Glassdoor for
+   │                  "data analyst" → save to JobPosting (skipped if cached)
    ├─ 3. Query JobPosting (is_active, keywords, filters) → paginate (25 per page)
    ├─ 4. Glassdoor configured?  ──yes──►  for companies on THIS page with no rating
-   │                                      (or one older than 30 days): look it up,
-   │                                      save it on the Company row
-   └─ 5. Render, with each company's star rating next to its postings
+   │                                      (or one older than 30 days): start background
+   │                                      thread: look it up, save it on the Company row
+   ├─ 5. Render now, with the ratings already saved
+   └─ 6. Browser (static/js/live-updates.js) asks /search/updates/ until the threads finish:
+         adds the new ratings, and a "Show them" link if new postings were saved
 ```
 
 The search page itself only reads the database. The fetcher writes new rows into the
@@ -96,6 +98,7 @@ jobfinder/
     ├── sites.py                 find the job board behind a careers URL (profile page)
     ├── enrich.py                regexes that guess salary, years, degree, level...
     ├── store.py                 save standard dicts as JobPosting + Company rows
+    ├── background.py            runs outside lookups on threads so pages don't wait
     └── refresh.py               orchestration: which sources, when, background threads
 ```
 
@@ -386,7 +389,8 @@ from jobfinder import scraper
 scraper.refresh_all()                                  # boards + Remotive + GitHub lists
 scraper.refresh_all(force=True)
 scraper.refresh_boards(boards=[board1, board2])
-scraper.search_keyword_sources("nurse", "Missoula")   # keyed APIs only
+scraper.search_keyword_sources("nurse", "Missoula")   # keyed APIs only (waits for them)
+scraper.start_keyword_search("nurse", "Missoula")     # the same on a background thread
 scraper.refresh_in_background_if_stale()               # what /search/ calls
 ```
 
@@ -457,14 +461,17 @@ The fetcher never touches rows without an `external_id`.
 3. **Salary is yearly USD.** Compare `salary_min`/`salary_max` as numbers; show `salary_display`.
 4. **Use `external_id` to identify a job across refreshes.** `id` stays the same too, but
    only within your own database. Teammates' databases have different ids.
-5. **Search loads the whole description column** (about 140 MB of text). A keyword search takes
-   1–2 s on SQLite. For something faster, filter on `title` first.
+5. **Search keywords with `fulltext.keyword_filters(q)`** (`jobfinder/fulltext.py`), not
+   `description__icontains`, which reads about 140 MB of text. It uses an SQLite full-text index
+   (`jobfinder_fts`) that triggers keep in sync. A word matches words that start with it: "sql"
+   finds "SQLite" but not "MySQL". Job lists should also skip the long columns, as
+   `views._cards()` does.
 6. **Tests must not hit the network.** Use
    `@override_settings(JOB_FETCH={"AUTO_REFRESH": False, "ENABLE_REMOTIVE": False, "GITHUB_LISTS": []})` and
    mock `jobfinder.scraper.sources.fetch_board` (see `jobfinder/tests.py` for examples).
-7. **With Glassdoor on, the first search that shows a new company is slower.** Lookups run in
-   parallel while the page loads, and each request is capped at `SEARCH_TIMEOUT`. Later
-   searches use the cached rating.
+7. **Pages never wait for outside APIs** (`scraper/background.py`). A new company's rating or
+   a new search's postings show up a few seconds after the page does. A source that fails is
+   left alone for 5 minutes. In tests, mock `background._spawn`.
 8. **Remotive** asks API users to credit them and to call no more than a few times a day.
    We fetch it every 6 hours and show "Source: Remotive" on each posting.
 

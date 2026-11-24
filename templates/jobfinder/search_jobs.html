@@ -138,6 +138,18 @@
     </div>
   {% endif %}
 
+  {% if updates_url %}
+    {# Filled in by static/js/live-updates.js as background lookups finish. #}
+    <div data-updates-url="{{ updates_url }}">
+      <p class="small text-body-secondary mb-2" role="status" data-searching{% if not searching %} hidden{% endif %}>
+        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Checking other job sites for more postings&hellip;
+      </p>
+      <div class="alert alert-info py-2" role="status" data-added hidden>
+        New postings came in from other job sites. <a class="alert-link" href="{{ request.get_full_path }}">Show them</a>
+      </div>
+    </div>
+  {% endif %}
+
   {% if user.is_authenticated and not form.has_resume %}
     <div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2">
       <span><i class="bi bi-file-earmark-person"></i> Upload your resume to see how well each job fits you.</span>
@@ -166,9 +178,7 @@
           <a class="job-title stretched-link" href="{{ job.get_absolute_url }}"><strong>{{ job.title }}</strong></a>
           <span class="d-block small">
             {{ job.company }}
-            {% if job.employer.rating %}
-              <span class="text-warning-emphasis text-nowrap ms-1" title="Glassdoor rating{% if job.employer.reviews_count %} from {{ job.employer.reviews_count }} reviews{% endif %}"><i class="bi bi-star-fill text-warning"></i> {{ job.employer.rating }}</span>
-            {% endif %}
+            <span data-company-rating="{{ job.employer_id|default:'' }}">{% include "jobfinder/_rating.html" with company=job.employer %}</span>
           </span>
           {% if job.location %}<span class="d-block small text-body-secondary">{{ job.location }}</span>{% endif %}
           <span class="job-tags">
@@ -242,6 +252,7 @@
 
 {% block scripts %}{% load static %}
 <script src="{% static 'js/search-suggestions.js' %}"></script>
+{% if updates_url %}<script src="{% static 'js/live-updates.js' %}"></script>{% endif %}
 {% if resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
 {% if form.has_resume %}<script src="{% static 'js/match-sort.js' %}"></script>{% endif %}
 {% endblock %}

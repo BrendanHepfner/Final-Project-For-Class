@@ -8,9 +8,9 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from . import scraper
+from . import fulltext, scraper
 from .models import CompanyBoard, JobFetchLog, JobPosting
-from .scraper import enrich, sources
+from .scraper import background, enrich, sources
 from .scraper.store import save_jobs
 
 # Tests never touch the network: background refresh is off and keyed APIs have no keys.
@@ -144,6 +144,63 @@ class KeywordSearchTests(TestCase):
         self.assertEqual(fetch.call_count, 1)
         self.assertTrue(JobPosting.objects.filter(external_id="adzuna:9", source="adzuna").exists())
         self.assertEqual(JobFetchLog.objects.get().query, "engineer")
+
+
+@override_settings(JOB_FETCH=NO_FETCH)
+class FullTextTests(TestCase):
+    def search(self, q):
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"q": q})
+        return {j.title for j in r.context["page_obj"]}
+
+    def setUp(self):
+        save_jobs([job(1, title="Data Internship", description="SQL, C++ and node.js."),
+                   job(2, title="Network Technician", description="Maintain the .NET stack. Résumé needed."),
+                   job(3, title="Net Maker", description="Knots; 100% hand_made co-op.")])
+
+    def test_words(self):
+        self.assertEqual(self.search("intern"), {"Data Internship"})  # the start of a word
+        self.assertEqual(self.search("INTERN, sql"), {"Data Internship"})  # every word, any field
+        self.assertEqual(self.search("intern knots"), set())
+        self.assertEqual(self.search("acme"), {"Data Internship", "Network Technician", "Net Maker"})
+        self.assertEqual(self.search("resume"), {"Network Technician"})
+
+    def test_punctuation(self):
+        self.assertEqual(self.search("c++"), {"Data Internship"})
+        self.assertEqual(self.search("node.js"), {"Data Internship"})
+        self.assertEqual(self.search(".net"), {"Network Technician"})  # not "Net Maker"
+        self.assertEqual(self.search("co-op"), {"Net Maker"})
+        self.assertEqual(self.search("hand_made"), {"Net Maker"})
+        self.assertEqual(self.search("100%"), {"Net Maker"})
+        for q in ('"', "'", "*", "AND", "title:", "a OR b", "NEAR(", "^x", "-", '"sql" "c++"', "\x00"):
+            self.search(q)  # FTS5 syntax is only text
+        self.assertEqual(self.search("&"), set())
+
+    def test_follows_every_kind_of_write(self):
+        pk = JobPosting.objects.get(title="Data Internship").pk
+        JobPosting.objects.filter(pk=pk).update(title="Zookeeper")
+        self.assertEqual((self.search("zookeeper"), self.search("internship")), ({"Zookeeper"}, set()))
+        save_jobs([job(1, title="Beekeeper")])
+        self.assertEqual((self.search("beekeeper"), self.search("zookeeper")), ({"Beekeeper"}, set()))
+        JobPosting.objects.filter(pk=pk).delete()
+        self.assertEqual(self.search("beekeeper"), set())
+
+    def test_lost_triggers_are_restored(self):
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute("DROP TRIGGER jobfinder_fts_insert")
+            save_jobs([job(8, title="Astronaut")])
+            self.assertEqual(self.search("astronaut"), set())
+            fulltext.ensure()
+            self.assertEqual(self.search("astronaut"), {"Astronaut"})
+            save_jobs([job(9, title="Cosmonaut")])
+            self.assertEqual(self.search("cosmonaut"), {"Cosmonaut"})
+            cursor.execute("INSERT INTO jobfinder_fts(jobfinder_fts, rank) VALUES ('integrity-check', 1)")
+
+    def test_card_queries_do_not_load_long_text(self):
+        with self.assertNumQueries(2) as queries:
+            self.client.get(reverse("jobfinder:search_jobs"))
+        self.assertFalse([q["sql"] for q in queries if '"description"' in q["sql"] or "raw_data" in q["sql"]])
 
 
 @override_settings(JOB_FETCH=NO_FETCH)
@@ -344,12 +401,21 @@ class RatingTests(TestCase):
         save_jobs([job(1)])
         self.details = mock.patch.object(
             glassdoor, "company_details", return_value=glassdoor.details_fields(GLASSDOOR_DETAILS))
+        # Run background lookups right away instead of on a thread.
+        spawn = mock.patch.object(background, "_spawn", lambda work: work())
+        spawn.start()
+        self.addCleanup(spawn.stop)
 
     def test_search_fetches_ratings_for_results_once(self):
         with self.details as details:
+            first = self.client.get(reverse("jobfinder:search_jobs"))
+            updates = self.client.get(first.context["updates_url"]).json()
             r = self.client.get(reverse("jobfinder:search_jobs"))
-            self.client.get(reverse("jobfinder:search_jobs"))
-        self.assertContains(r, "bi-star-fill")  # shown on the same page it was fetched for
+        self.assertFalse(updates["running"])
+        self.assertIn("4.3", updates["ratings"][str(Company.objects.get().pk)])
+        self.assertContains(first, "live-updates.js")
+        self.assertNotContains(r, "live-updates.js")  # nothing left to look up
+        self.assertContains(r, "bi-star-fill")
         self.assertContains(r, "4.3")
         self.assertEqual(details.call_count, 1)  # cached on the Company afterwards
         self.assertEqual(Company.objects.get().glassdoor_id, "9079")
@@ -361,10 +427,40 @@ class RatingTests(TestCase):
         self.assertTrue(JobPosting.objects.filter(board__isnull=False).exists())
 
     def test_detail_page_shows_company_card(self):
+        job_page = JobPosting.objects.get()
         with self.details:
-            r = self.client.get(JobPosting.objects.get().get_absolute_url())
+            first = self.client.get(job_page.get_absolute_url())
+        card_url = reverse("jobfinder:company_card", args=[job_page.pk])
+        self.assertContains(first, card_url)
+        card = self.client.get(card_url).json()
+        self.assertFalse(card["running"])
+        self.assertIn("Work/life balance", card["html"])
+        r = self.client.get(job_page.get_absolute_url())
         self.assertContains(r, "About Acme")
         self.assertContains(r, "Work/life balance")
+        self.assertNotContains(r, card_url)
+
+    def test_pages_do_not_wait_for_glassdoor(self):
+        waiting = []
+        url = reverse("jobfinder:search_jobs")
+        with self.details as details, mock.patch.object(background, "_spawn", waiting.append):
+            r = self.client.get(url)
+            self.client.get(url)  # already being looked up: not started twice
+            details.assert_not_called()
+            self.assertEqual(len(waiting), 1)
+            updates = self.client.get(r.context["updates_url"]).json()
+            self.assertEqual((updates["running"], updates["ratings"]), (True, {}))
+            card = self.client.get(reverse("jobfinder:company_card", args=[JobPosting.objects.get().pk])).json()
+            self.assertEqual(card, {"running": True, "html": ""})
+            waiting[0]()
+            self.assertEqual(details.call_count, 1)
+        updates = self.client.get(r.context["updates_url"]).json()
+        self.assertFalse(updates["running"])
+        self.assertEqual(len(updates["ratings"]), 1)
+
+    def test_updates_ignores_bad_ids(self):
+        r = self.client.get(reverse("jobfinder:search_updates"), {"company": ["x", "-1", "9" * 40]})
+        self.assertEqual(r.json(), {"searching": False, "running": False, "added": False, "ratings": {}})
 
     def test_not_found_is_remembered(self):
         with mock.patch.object(glassdoor, "company_details", return_value=None) as details:
@@ -388,9 +484,64 @@ class ApiKeyTests(TestCase):
         self.assertEqual(keys["ADZUNA_APP_KEY"], "")
 
     def test_search_passes_the_keys(self):
-        with mock.patch.object(scraper, "search_keyword_sources", return_value={}) as search:
+        with mock.patch.object(scraper, "start_keyword_search", return_value=False) as search:
             self.client.get(reverse("jobfinder:search_jobs"), {"q": "nurse"})
         self.assertEqual(search.call_args.kwargs["keys"]["JSEARCH_API_KEY"], "team-key")
+
+
+@override_settings(JOB_FETCH={**NO_FETCH, "JSEARCH_API_KEY": "team-key"})
+class BackgroundSearchTests(TestCase):
+    def setUp(self):
+        self.url = reverse("jobfinder:search_jobs")
+        self.waiting = []
+        spawn = mock.patch.object(background, "_spawn", self.waiting.append)
+        spawn.start()
+        self.addCleanup(spawn.stop)
+        self.fetch = mock.Mock(return_value=[job(9, external_id="jsearch:9", source="jsearch", title="Nurse")])
+        source = mock.patch.dict(sources.KEYWORD_SOURCES, {"jsearch": (self.fetch, ("JSEARCH_API_KEY",))})
+        source.start()
+        self.addCleanup(source.stop)
+
+    def test_page_does_not_wait_and_hears_about_new_postings(self):
+        r = self.client.get(self.url, {"q": "Nurse"})
+        self.fetch.assert_not_called()
+        self.assertContains(r, "Checking other job sites")
+        self.client.get(self.url, {"q": "nurse "})  # the same search: not started twice
+        self.assertEqual(len(self.waiting), 1)
+        updates = self.client.get(r.context["updates_url"]).json()
+        self.assertEqual((updates["running"], updates["added"]), (True, False))
+        self.waiting[0]()
+        updates = self.client.get(r.context["updates_url"]).json()
+        self.assertEqual((updates["running"], updates["added"]), (False, True))
+        r = self.client.get(self.url, {"q": "nurse"})
+        self.assertContains(r, "<strong>Nurse</strong>")
+        self.assertNotContains(r, "Checking other job sites")  # cached for 6 hours
+        self.assertEqual(len(self.waiting), 1)
+
+    def test_nothing_new(self):
+        self.fetch.return_value = []
+        r = self.client.get(self.url, {"q": "welder"})
+        self.waiting[0]()
+        updates = self.client.get(r.context["updates_url"]).json()
+        self.assertEqual((updates["running"], updates["added"]), (False, False))
+
+    def test_failed_source_rests_before_it_is_asked_again(self):
+        self.fetch.side_effect = RuntimeError("down")
+        self.client.get(self.url, {"q": "plumber"})
+        self.waiting[0]()
+        self.client.get(self.url, {"q": "plumber"})
+        self.assertEqual(len(self.waiting), 1)
+        JobFetchLog.objects.update(fetched_at=timezone.now() - timedelta(minutes=background.RETRY_MINUTES + 1))
+        self.client.get(self.url, {"q": "plumber"})
+        self.assertEqual(len(self.waiting), 2)
+        self.waiting[1]()
+
+    def test_a_crash_does_not_leave_the_search_running(self):
+        self.client.get(self.url, {"q": "crash"})
+        with mock.patch.object(scraper.refresh, "run_keyword_search", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                self.waiting[0]()
+        self.assertFalse(scraper.keyword_search_status("crash")["running"])
 
 
 class SiteDetectionTests(TestCase):

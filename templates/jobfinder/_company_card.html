@@ -1,0 +1,44 @@
+{# The "About <company>" card on the job page. Takes: company (may be None). #}
+{% if company.rating or company.website or company.industry or company.logo_url %}
+  <div class="card">
+    <div class="card-body">
+      <div class="d-flex align-items-center gap-3 mb-2">
+        {% if company.logo_url %}<img src="{{ company.logo_url }}" alt="" width="48" height="48" class="rounded border object-fit-contain">{% endif %}
+        <div>
+          <h2 class="h5 mb-0">About {{ company.name }}</h2>
+          {% if company.rating %}
+            <div>
+              <i class="bi bi-star-fill text-warning"></i> <strong>{{ company.rating }}</strong> / 5
+              {% if company.reviews_count %}<span class="text-body-secondary">from {{ company.reviews_count }} Glassdoor reviews</span>{% endif %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if company.sub_ratings %}
+        <dl class="row small mb-2">
+          {% for label, value in company.sub_ratings %}
+            <dt class="col-sm-8 fw-normal">{{ label }}</dt><dd class="col-sm-4 mb-1">{{ value }}</dd>
+          {% endfor %}
+          {% if company.recommend_to_friend_rate is not None %}
+            <dt class="col-sm-8 fw-normal">Would recommend</dt><dd class="col-sm-4 mb-1">{{ company.recommend_to_friend_rate }}%</dd>
+          {% endif %}
+          {% if company.ceo_approval_rate is not None %}
+            <dt class="col-sm-8 fw-normal">CEO approval</dt><dd class="col-sm-4 mb-1">{{ company.ceo_approval_rate }}%{% if company.ceo_name %} ({{ company.ceo_name }}){% endif %}</dd>
+          {% endif %}
+        </dl>
+      {% endif %}
+
+      <p class="small text-body-secondary mb-2">
+        {% if company.industry %}{{ company.industry }}{% endif %}
+        {% if company.size %} &middot; {{ company.size }}{% endif %}
+        {% if company.headquarters %} &middot; HQ {{ company.headquarters }}{% endif %}
+        {% if company.founded_year %} &middot; Founded {{ company.founded_year }}{% endif %}
+      </p>
+      <div class="d-flex flex-wrap gap-2">
+        {% if company.website %}<a class="btn btn-sm btn-outline-secondary" href="{{ company.website }}" target="_blank" rel="noopener">Website</a>{% endif %}
+        {% if company.glassdoor_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ company.glassdoor_url }}" target="_blank" rel="noopener">Reviews on Glassdoor</a>{% endif %}
+      </div>
+    </div>
+  </div>
+{% endif %}
