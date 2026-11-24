@@ -16,7 +16,7 @@
       </div>
     </div>
 
-    <div class="collapse {% if filter_count %}show{% endif %} mt-3" id="filterPanel">
+    <div class="collapse {% if form.filter_count %}show{% endif %} mt-3" id="filterPanel">
       <div class="card card-body">
         <div class="row g-3">
           <div class="col-6 col-md-4 col-lg">
@@ -99,7 +99,7 @@
     </div>
   {% endif %}
 
-  {% if user.is_authenticated and not resume %}
+  {% if user.is_authenticated and not form.has_resume %}
     <div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2">
       <span><i class="bi bi-file-earmark-person"></i> Upload your resume to see how well each job fits you.</span>
       <a class="btn btn-sm btn-primary" href="{% url 'documents:resume_upload' %}">Upload a resume</a>
@@ -172,7 +172,21 @@
         {% else %}
           <li class="page-item disabled"><span class="page-link">Previous</span></li>
         {% endif %}
-        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        <li class="page-item">
+          {# Type a page number and press Enter to jump there. The search and filters ride along as hidden fields. #}
+          <form class="page-link page-jump" method="get" action="">
+            {% for key, values in request.GET.lists %}{% if key != "page" %}{% for value in values %}
+              <input type="hidden" name="{{ key }}" value="{{ value }}">
+            {% endfor %}{% endif %}{% endfor %}
+            <label for="page-jump-input">Page</label>
+            <input id="page-jump-input" class="page-jump-input" type="number" name="page"
+                   value="{{ page_obj.number }}" min="1" max="{{ page_obj.paginator.num_pages }}"
+                   inputmode="numeric" required
+                   aria-label="Page number, 1 to {{ page_obj.paginator.num_pages }}. Press Enter to go."
+                   title="Type a page number and press Enter">
+            <span>of {{ page_obj.paginator.num_pages }}</span>
+          </form>
+        </li>
         {% if page_obj.has_next %}
           <li class="page-item"><a class="page-link" href="{% querystring page=page_obj.next_page_number %}">Next</a></li>
         {% else %}
@@ -183,4 +197,7 @@
   {% endif %}
 {% endblock %}
 
-{% block scripts %}{% if resume %}{% load static %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% load static %}
+{% if resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
+{% if form.has_resume %}<script src="{% static 'js/match-sort.js' %}"></script>{% endif %}
+{% endblock %}

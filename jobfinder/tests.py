@@ -166,7 +166,46 @@ class SearchViewTests(TestCase):
         save_jobs([job(n) for n in range(10, 40)])
         r = self.client.get(reverse("jobfinder:search_jobs"), {"page": 2})
         self.assertEqual(r.context["page_obj"].number, 2)
-        self.assertContains(r, "Page 2 of 2")
+        self.assertContains(r, 'value="2" min="1" max="2"')  # the page box
+        self.assertContains(r, "of 2</span>")
+
+    def test_page_jump_keeps_the_search(self):
+        """The page box submits the current search and filters along with the typed page."""
+        save_jobs([job(n) for n in range(10, 70)])
+        r = self.client.get(
+            reverse("jobfinder:search_jobs"),
+            {"job_type": ["full_time", "part_time"], "sort": "title", "page": 2},
+        )
+        self.assertContains(r, '<input type="hidden" name="job_type" value="full_time">', html=True)
+        self.assertContains(r, '<input type="hidden" name="job_type" value="part_time">', html=True)
+        self.assertContains(r, '<input type="hidden" name="sort" value="title">', html=True)
+        # The old page number isn't sent twice; only the typed one is.
+        self.assertNotContains(r, '<input type="hidden" name="page" value="2">', html=True)
+
+    def test_typed_page_out_of_range(self):
+        """A typed page past the end shows the last page; nonsense shows the first."""
+        save_jobs([job(n) for n in range(10, 70)])
+        url = reverse("jobfinder:search_jobs")
+        self.assertEqual(self.client.get(url, {"page": 999}).context["page_obj"].number, 3)
+        self.assertEqual(self.client.get(url, {"page": "abc"}).context["page_obj"].number, 1)
+
+    def test_salary_sort(self):
+        """Highest pay first, by the top of the range or the only figure; no salary goes last."""
+        save_jobs([job(n) for n in range(1, 5)])
+        pay = {  # external_id number -> (salary_min, salary_max)
+            1: (None, None),        # no salary listed
+            2: (60000, 80000),      # sorts as 80k
+            3: (90000, None),       # only a minimum: sorts as 90k
+            4: (50000, 120000),     # sorts as 120k
+        }
+        for n, (low, high) in pay.items():
+            JobPosting.objects.filter(external_id=f"greenhouse:acme:{n}").update(
+                salary_min=low, salary_max=high
+            )
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"sort": "salary"})
+        titles = [j.title for j in r.context["page_obj"]]
+        self.assertEqual(titles, [f"Software Engineer {n}" for n in (4, 3, 2, 1)])
+        self.assertContains(r, "Highest salary")
 
     def test_background_refresh_starts_when_stale(self):
         CompanyBoard.objects.create(name="Acme", ats="greenhouse", slug="acme")
