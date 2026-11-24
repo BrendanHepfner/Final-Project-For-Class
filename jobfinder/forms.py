@@ -1,5 +1,4 @@
 from django import forms
-from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 
 from .models import Application, JobPosting
@@ -70,6 +69,7 @@ class JobSearchForm(forms.Form):
         initial="newest",
         choices=[
             ("newest", "Newest"),
+            ("salary", "Highest salary"),
             ("expiring", "Expiring soon"),
             ("title", "A-Z"),
             ("company", "Company A-Z"),
@@ -81,48 +81,40 @@ class JobSearchForm(forms.Form):
     resume = forms.ChoiceField(required=False, label="Match against")
 
     MATCH_SORT = ("match", "Best match")
+    # "Match against: None" - show the plain results (no scores), as if no resume were uploaded.
+    NO_RESUME = "none"
 
-    def __init__(self, *args, resumes=(), **kwargs):
+    def __init__(self, *args, resumes=(), title_options=(), location_options=(), **kwargs):
         super().__init__(*args, **kwargs)
+        self.title_options = title_options
+        self.location_options = location_options
         self.has_resume = bool(resumes)
-        self.fields["resume"].choices = [(str(r.pk), r.name) for r in resumes]
+        # The first resume (the primary) is the default; "None" goes last.
+        self.fields["resume"].choices = [(str(r.pk), r.name) for r in resumes] + [(self.NO_RESUME, "None")]
         if resumes:
             self.fields["sort"].choices = [self.MATCH_SORT, *self.fields["sort"].choices]
             self.fields["sort"].initial = "match"
 
-    def __init__(self, *args, title_options=(), location_options=(), **kwargs):
-        super().__init__(*args, **kwargs)
-        self.title_options = title_options
-        self.location_options = location_options
-
     @property
     def filter_count(self):
-        """How many filters are active, shown on the Filters button."""
-        cleaned = getattr(self, "cleaned_data", {}) if self.is_bound else {}
+        """How many filters are active: the Filters button badge, and whether the panel starts open.
+
+        Matching against "None" counts, and so does a sort other than the default. The
+        default is "Best match" when a resume is being matched against, else "Newest".
+        """
+        cleaned = self.cleaned_data if self.is_bound and self.is_valid() else {}
         count = sum(
-            1 for key in ("job_type", "arrangement", "posted", "closing") if cleaned.get(key)
+            1 for key in ("job_type", "level", "arrangement", "posted", "closing") if cleaned.get(key)
         )
-        if cleaned.get("sort") not in (None, "", "newest"):
+        matching = self.has_resume and cleaned.get("resume") != self.NO_RESUME
+        if self.has_resume and not matching:
+            count += 1
+        sort = cleaned.get("sort")
+        if sort == self.MATCH_SORT[0] and not matching:
+            sort = "newest"  # the view does the same: no resume, nothing to match against
+        if sort not in (None, "", self.MATCH_SORT[0] if matching else "newest"):
             count += 1
         return count
-
-    def _checkbox_group(self, name, heading):
-        boxes = format_html_join(
-            "",
-            '<div class="form-check">{} <label class="form-check-label" for="{}">{}</label></div>',
-            ((c.tag(), c.id_for_label, c.choice_label) for c in self[name]),
-        )
-        return format_html(
-            '<div class="col-6 col-md-4 col-lg"><span class="form-label d-block">{}</span>{}</div>',
-            heading,
-            boxes,
-        )
-
-    def _select(self, name):
-        field = self[name]
-        return format_html(
-            '<div class="col-6 col-md-4 col-lg">{} {}</div>', field.label_tag(), field
-        )
 
     def filter_button(self):
         """The 'Filters' toggle button, with a badge for the active filter count."""
@@ -136,24 +128,6 @@ class JobSearchForm(forms.Form):
             'data-bs-toggle="collapse" data-bs-target="#filterPanel" aria-controls="filterPanel">'
             '<i class="bi bi-funnel"></i> Filters{}</button>',
             badge,
-        )
-
-    def filter_panel(self):
-        """The collapsible panel holding every filter field."""
-        return format_html(
-            '<div class="collapse{} mt-3" id="filterPanel"><div class="card card-body">'
-            '<div class="row g-3">{}{}{}{}{}</div>'
-            '<div class="mt-3 d-flex gap-2">'
-            '<button type="submit" class="btn btn-primary">Apply filters</button>'
-            '<a class="btn btn-outline-secondary" href="{}">Clear all</a>'
-            "</div></div></div>",
-            " show" if self.filter_count else "",
-            self._checkbox_group("job_type", "Job type"),
-            self._checkbox_group("arrangement", "On-site / Remote"),
-            self._select("posted"),
-            self._select("closing"),
-            self._select("sort"),
-            reverse("jobfinder:search_jobs"),
         )
 
     def datalists(self):
