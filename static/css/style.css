@@ -316,41 +316,6 @@ body.is-searching .search-toast { display: flex; }
   .info-list { grid-template-columns: 1fr; gap: .1rem; }
   .info-list dd { margin-bottom: .5rem; }
 }
-/* ---------- 15. Running as an installed app (its own window, no address bar) ----------
-   templates/manifest.webmanifest asks for "window-controls-overlay", falling back to
-   "standalone". These rules only apply when the site is opened as the installed app. */
-
-/* The "Install app" button only shows in a normal browser tab, when the browser offers it */
-.install-app[hidden] { display: none; }
-@media (display-mode: standalone), (display-mode: window-controls-overlay) {
-  .install-app { display: none; }
-  /* App feel: no text-selection highlight on the navbar, no pull-to-refresh bounce */
-  .site-nav { user-select: none; }
-  html, body { overscroll-behavior-y: none; }
-}
-
-/* Window Controls Overlay (Edge/Chrome on desktop): the browser's grey title bar is gone and
-   the window's minimize / maximize / close buttons float over the top of the page.
-   Instead of moving the navbar out of their way, a thin maroon title strip (.app-titlebar
-   in base.html) sits above it, exactly as tall as those buttons. The navbar stays where it
-   always is, just below the strip, and the two read as one maroon header.
-   env(titlebar-area-height) = the height of the window buttons (about 33px on Windows). */
-.app-titlebar { display: none; }
-@media (display-mode: window-controls-overlay) {
-  .app-titlebar {
-    display: flex; align-items: center; gap: .5rem;
-    position: sticky; top: 0; z-index: 1031;
-    height: env(titlebar-area-height, 33px);
-    padding-left: calc(env(titlebar-area-x, 0px) + 14px);
-    background: var(--um-maroon); color: rgba(255, 255, 255, .8);
-    font-size: .78rem; letter-spacing: .02em;
-    -webkit-app-region: drag; app-region: drag;   /* drag the window by the strip */
-    user-select: none;
-  }
-  .app-titlebar img { width: 16px; height: 16px; border-radius: 4px; }
-  /* The navbar sticks just below the strip instead of at the very top */
-  .site-nav { top: env(titlebar-area-height, 33px); }
-}
 /* ===================== end of Thomas's section ===================== */
 
 /* Resume match score (search results), like the prototype's score ring. */
