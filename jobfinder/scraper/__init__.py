@@ -9,7 +9,9 @@ See JOB_DATA.md at the project root for how the data is stored and how to query 
     scraper.start_ratings(companies)                        # Glassdoor ratings, same way
 """
 from .background import (  # noqa: F401
+    keyword_search_due,
     keyword_search_status,
+    ratings_due,
     ratings_running,
     start_keyword_search,
     start_ratings,

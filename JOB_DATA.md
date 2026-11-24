@@ -71,10 +71,12 @@ User hits /search/?q=data+analyst&location=Denver
    ├─ 3. Query JobPosting (is_active, keywords, filters) → paginate (25 per page)
    ├─ 4. Glassdoor configured?  ──yes──►  for companies on THIS page with no rating
    │                                      (or one older than 30 days): start background
-   │                                      thread: look it up, save it on the Company row
+   │                                      thread: look it up, save it on the Company row (*)
    ├─ 5. Render now, with the ratings already saved
    └─ 6. Browser (static/js/live-updates.js) asks /search/updates/ until the threads finish:
          adds the new ratings, and a "Show them" link if new postings were saved
+   (*) Steps 2 and 4 really start at the first /search/updates/ request, so a page that is only
+       loaded ahead of time (static/js/prefetch.js) costs no API calls.
 ```
 
 The search page itself only reads the database. The fetcher writes new rows into the

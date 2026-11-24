@@ -409,12 +409,13 @@ class RatingTests(TestCase):
     def test_search_fetches_ratings_for_results_once(self):
         with self.details as details:
             first = self.client.get(reverse("jobfinder:search_jobs"))
-            updates = self.client.get(first.context["updates_url"]).json()
+            details.assert_not_called()  # the page itself starts nothing
+            updates = self.client.get(first.context["updates_url"] + "&start=1").json()
             r = self.client.get(reverse("jobfinder:search_jobs"))
         self.assertFalse(updates["running"])
         self.assertIn("4.3", updates["ratings"][str(Company.objects.get().pk)])
-        self.assertContains(first, "live-updates.js")
-        self.assertNotContains(r, "live-updates.js")  # nothing left to look up
+        self.assertContains(first, "data-updates-url")
+        self.assertNotContains(r, "data-updates-url")  # nothing left to look up
         self.assertContains(r, "bi-star-fill")
         self.assertContains(r, "4.3")
         self.assertEqual(details.call_count, 1)  # cached on the Company afterwards
@@ -428,11 +429,11 @@ class RatingTests(TestCase):
 
     def test_detail_page_shows_company_card(self):
         job_page = JobPosting.objects.get()
-        with self.details:
-            first = self.client.get(job_page.get_absolute_url())
+        first = self.client.get(job_page.get_absolute_url())
         card_url = reverse("jobfinder:company_card", args=[job_page.pk])
         self.assertContains(first, card_url)
-        card = self.client.get(card_url).json()
+        with self.details:
+            card = self.client.get(card_url, {"start": 1}).json()
         self.assertFalse(card["running"])
         self.assertIn("Work/life balance", card["html"])
         r = self.client.get(job_page.get_absolute_url())
@@ -445,7 +446,9 @@ class RatingTests(TestCase):
         url = reverse("jobfinder:search_jobs")
         with self.details as details, mock.patch.object(background, "_spawn", waiting.append):
             r = self.client.get(url)
-            self.client.get(url)  # already being looked up: not started twice
+            self.assertEqual(waiting, [])
+            for _ in range(2):  # already being looked up the second time: not started twice
+                self.client.get(r.context["updates_url"] + "&start=1")
             details.assert_not_called()
             self.assertEqual(len(waiting), 1)
             updates = self.client.get(r.context["updates_url"]).json()
@@ -464,8 +467,9 @@ class RatingTests(TestCase):
 
     def test_not_found_is_remembered(self):
         with mock.patch.object(glassdoor, "company_details", return_value=None) as details:
-            self.client.get(reverse("jobfinder:search_jobs"))
-            self.client.get(reverse("jobfinder:search_jobs"))
+            r = self.client.get(reverse("jobfinder:search_jobs"))
+            for _ in range(2):
+                self.client.get(r.context["updates_url"] + "&start=1")
         self.assertEqual(details.call_count, 1)
         self.assertEqual(Company.objects.get().glassdoor_error, "Not found on Glassdoor")
 
@@ -485,7 +489,7 @@ class ApiKeyTests(TestCase):
 
     def test_search_passes_the_keys(self):
         with mock.patch.object(scraper, "start_keyword_search", return_value=False) as search:
-            self.client.get(reverse("jobfinder:search_jobs"), {"q": "nurse"})
+            self.client.get(reverse("jobfinder:search_updates"), {"q": "nurse", "start": "1"})
         self.assertEqual(search.call_args.kwargs["keys"]["JSEARCH_API_KEY"], "team-key")
 
 
@@ -502,46 +506,110 @@ class BackgroundSearchTests(TestCase):
         source.start()
         self.addCleanup(source.stop)
 
+    def visit(self, q):
+        """Load the search page, then make its first request for updates, like a browser."""
+        r = self.client.get(self.url, {"q": q})
+        if r.context["updates_url"]:
+            self.client.get(r.context["updates_url"] + "&start=1")
+        return r
+
     def test_page_does_not_wait_and_hears_about_new_postings(self):
         r = self.client.get(self.url, {"q": "Nurse"})
+        self.assertEqual(self.waiting, [])  # only loading the page (maybe ahead of time) starts nothing
+        r = self.visit("Nurse")
         self.fetch.assert_not_called()
         self.assertContains(r, "Checking other job sites")
-        self.client.get(self.url, {"q": "nurse "})  # the same search: not started twice
+        self.visit("nurse ")  # the same search: not started twice
         self.assertEqual(len(self.waiting), 1)
         updates = self.client.get(r.context["updates_url"]).json()
         self.assertEqual((updates["running"], updates["added"]), (True, False))
         self.waiting[0]()
         updates = self.client.get(r.context["updates_url"]).json()
         self.assertEqual((updates["running"], updates["added"]), (False, True))
-        r = self.client.get(self.url, {"q": "nurse"})
+        r = self.visit("nurse")
         self.assertContains(r, "<strong>Nurse</strong>")
         self.assertNotContains(r, "Checking other job sites")  # cached for 6 hours
         self.assertEqual(len(self.waiting), 1)
 
     def test_nothing_new(self):
         self.fetch.return_value = []
-        r = self.client.get(self.url, {"q": "welder"})
+        r = self.visit("welder")
         self.waiting[0]()
         updates = self.client.get(r.context["updates_url"]).json()
         self.assertEqual((updates["running"], updates["added"]), (False, False))
 
     def test_failed_source_rests_before_it_is_asked_again(self):
         self.fetch.side_effect = RuntimeError("down")
-        self.client.get(self.url, {"q": "plumber"})
+        self.visit("plumber")
         self.waiting[0]()
-        self.client.get(self.url, {"q": "plumber"})
+        self.visit("plumber")
         self.assertEqual(len(self.waiting), 1)
         JobFetchLog.objects.update(fetched_at=timezone.now() - timedelta(minutes=background.RETRY_MINUTES + 1))
-        self.client.get(self.url, {"q": "plumber"})
+        self.visit("plumber")
         self.assertEqual(len(self.waiting), 2)
         self.waiting[1]()
 
     def test_a_crash_does_not_leave_the_search_running(self):
-        self.client.get(self.url, {"q": "crash"})
+        self.visit("crash")
         with mock.patch.object(scraper.refresh, "run_keyword_search", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 self.waiting[0]()
         self.assertFalse(scraper.keyword_search_status("crash")["running"])
+
+
+@override_settings(JOB_FETCH=NO_FETCH)
+class SaveWithoutReloadTests(TestCase):
+    def setUp(self):
+        save_jobs([job(1)])
+        self.job = JobPosting.objects.get()
+        self.user = get_user_model().objects.create_user("saver", password="pw-12345-test")
+        self.client.force_login(self.user)
+
+    def post(self, url, **data):
+        return self.client.post(url, data, HTTP_ACCEPT="application/json")
+
+    def test_save_and_remove(self):
+        save_url = reverse("jobfinder:save_job", args=[self.job.pk])
+        data = self.post(save_url, next="/search/?q=x").json()
+        application = self.user.applications.get()
+        self.assertTrue(data["saved"])
+        self.assertEqual(data["counts"]["Saved"], 1)
+        remove_url = reverse("jobfinder:application_delete", args=[application.pk])
+        self.assertIn(remove_url, data["html"])
+        self.assertIn('value="/search/?q=x"', data["html"])  # still works without JavaScript
+        self.assertIn("csrfmiddlewaretoken", data["html"])
+        data = self.post(remove_url, next="/search/?q=x").json()
+        self.assertFalse(data["saved"])
+        self.assertIn(save_url, data["html"])
+        self.assertEqual(data["counts"]["Saved"], 0)
+        self.assertFalse(self.user.applications.exists())
+        self.assertNotContains(self.client.get("/search/"), "alert-success")  # no leftover messages
+
+    def test_job_page_button(self):
+        url = self.job.get_absolute_url()
+        self.assertContains(self.client.get(url), "data-save")
+        html = self.post(reverse("jobfinder:save_job", args=[self.job.pk]), view="page").json()["html"]
+        self.assertIn("View saved jobs", html)
+        self.assertNotIn("<form", html)
+
+    def test_only_pages_loaded_ahead_are_cached(self):
+        for url in ("/", "/search/", self.job.get_absolute_url()):
+            self.assertIn("no-store", self.client.get(url)["Cache-Control"])
+        r = self.client.get(self.job.get_absolute_url(), headers={"X-Purpose": "prefetch"})
+        self.assertIn("private", r["Cache-Control"])
+        self.assertIn("max-age=30", r["Cache-Control"])
+        self.assertNotIn("no-store", r["Cache-Control"])
+        self.assertIn("Cookie", r["Vary"])  # never shown to another login
+
+    def test_plain_post_still_redirects(self):
+        r = self.client.post(reverse("jobfinder:save_job", args=[self.job.pk]), {"next": "/search/"})
+        self.assertRedirects(r, "/search/")
+
+    def test_someone_elses_saved_job(self):
+        self.post(reverse("jobfinder:save_job", args=[self.job.pk]))
+        pk = self.user.applications.get().pk
+        self.client.force_login(get_user_model().objects.create_user("other", password="pw-12345-test"))
+        self.assertEqual(self.post(reverse("jobfinder:application_delete", args=[pk])).status_code, 404)
 
 
 class SiteDetectionTests(TestCase):

@@ -1,0 +1,10 @@
+{# The job page's Save button, for logged-in users. Takes: job, saved. See static/js/save-jobs.js. #}
+{% if saved %}
+  <span class="btn btn-outline-light disabled"><i class="bi bi-check-lg"></i> Saved</span>
+  <a class="btn btn-outline-light" href="{% url 'jobfinder:tracker' %}">View saved jobs</a>
+{% else %}
+  <form method="post" action="{% url 'jobfinder:save_job' job.pk %}" class="m-0" data-save>
+    {% csrf_token %}<input type="hidden" name="view" value="page">
+    <button type="submit" class="btn btn-outline-light"><i class="bi bi-bookmark"></i> Save job</button>
+  </form>
+{% endif %}

@@ -80,7 +80,7 @@
         </div>
         <div class="filter-actions">
           <button type="submit" class="btn btn-primary btn-sm">Apply filters</button>
-          <a class="btn btn-outline-secondary btn-sm" href="{% url 'jobfinder:search_jobs' %}">Clear all</a>
+          <a class="btn btn-outline-secondary btn-sm" href="{% url 'jobfinder:search_jobs' %}" data-results-link>Clear all</a>
         </div>
       </div>
     </div>
@@ -130,6 +130,8 @@
 {% endblock %}
 
 {% block content %}
+  {# Replaced as a whole by static/js/search-results.js. #}
+  <div id="results">
 
   {% if refreshing %}
     <div class="alert alert-info d-flex align-items-center gap-2" role="status">
@@ -145,7 +147,7 @@
         <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Checking other job sites for more postings&hellip;
       </p>
       <div class="alert alert-info py-2" role="status" data-added hidden>
-        New postings came in from other job sites. <a class="alert-link" href="{{ request.get_full_path }}">Show them</a>
+        New postings came in from other job sites. <a class="alert-link" href="{{ request.get_full_path }}" data-results-link>Show them</a>
       </div>
     </div>
   {% endif %}
@@ -248,11 +250,13 @@
       </ul>
     </nav>
   {% endif %}
+  </div>
 {% endblock %}
 
 {% block scripts %}{% load static %}
 <script src="{% static 'js/search-suggestions.js' %}"></script>
-{% if updates_url %}<script src="{% static 'js/live-updates.js' %}"></script>{% endif %}
-{% if resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
+<script src="{% static 'js/search-results.js' %}"></script>
+<script src="{% static 'js/live-updates.js' %}"></script>
+{% if form.has_resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
 {% if form.has_resume %}<script src="{% static 'js/match-sort.js' %}"></script>{% endif %}
 {% endblock %}
