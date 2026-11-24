@@ -38,15 +38,7 @@
         {% endif %}
 
         {% if user.is_authenticated %}
-          {% if saved %}
-            <span class="btn btn-outline-light disabled"><i class="bi bi-check-lg"></i> Saved</span>
-            <a class="btn btn-outline-light" href="{% url 'jobfinder:tracker' %}">View saved jobs</a>
-          {% else %}
-            <form method="post" action="{% url 'jobfinder:save_job' job.pk %}" class="m-0">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-outline-light"><i class="bi bi-bookmark"></i> Save job</button>
-            </form>
-          {% endif %}
+          {% include "jobfinder/_save_area.html" %}
         {% else %}
           <a class="btn btn-outline-light" href="{% url 'login' %}?next={{ request.path }}">Log in to save this job</a>
         {% endif %}

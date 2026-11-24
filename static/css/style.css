@@ -366,3 +366,8 @@ body.is-searching .search-toast { display: flex; }
   outline: none; border-color: var(--bs-primary);
   box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .25);
 }
+
+/* Search results while other ones are on the way (static/js/search-results.js). */
+#results { transition: opacity .1s; }
+#results[aria-busy="true"] { opacity: .6; }
+#results h2:focus { outline: none; }

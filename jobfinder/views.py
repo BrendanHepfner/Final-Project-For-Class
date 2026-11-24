@@ -1,4 +1,5 @@
 from datetime import timedelta
+from functools import wraps
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -12,12 +13,31 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import add_never_cache_headers, patch_cache_control, patch_vary_headers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import fulltext, matching, scraper
 from .forms import ApplicationForm, CompanySiteForm, JobSearchForm
 from .models import Application, Company, JobPosting, UserCompanySite
+
+
+PREFETCH_SECONDS = 30
+
+
+def _page_caching(view):
+    """Pages are never cached (they show what the user saved), except a job page that
+    static/js/prefetch.js loads ahead of time: the browser may use that for a moment."""
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        response = view(request, *args, **kwargs)
+        if request.headers.get("X-Purpose") == "prefetch":
+            patch_cache_control(response, private=True, max_age=PREFETCH_SECONDS)
+        else:
+            add_never_cache_headers(response)
+        patch_vary_headers(response, ["Cookie"])
+        return response
+    return wrapper
 
 
 HOME_JOB_COUNT = 5
@@ -30,6 +50,7 @@ def _cards(postings=None):
         "description", "raw_data", "match_terms", "skills", "employer__glassdoor_data", "employer__description")
 
 
+@_page_caching
 def home(request):
     """/ - the homepage: a search bar, job suggestions, and (when logged in)
     a count of the user's saved jobs by status.
@@ -58,15 +79,11 @@ def home(request):
     else:
         jobs = list(_cards(open_jobs)[:HOME_JOB_COUNT])
 
-    counts = {}
-    if request.user.is_authenticated:
-        for status in request.user.applications.values_list("status", flat=True):
-            counts[status] = counts.get(status, 0) + 1
     return render(request, "jobfinder/home.html", {
         "jobs": jobs,
         "recommended": bool(resume),
         "resume": resume,
-        "status_counts": [(label, counts.get(value, 0)) for value, label in Application.Status.choices],
+        "status_counts": _status_counts(request.user),
     })
 
 
@@ -149,6 +166,7 @@ def search_suggestions(request):
 PAGE_SIZE = 25
 
 
+@_page_caching
 def search_jobs(request):
     """/search/ - list active postings, filtered by keyword, location, type, date and deadline.
 
@@ -237,12 +255,12 @@ def search_jobs(request):
     page_obj.object_list = [found[pk] for pk in page_obj.object_list if pk in found]
     for job in page_obj:
         job.fit = fits.get(job.pk)
-    # Started last, so the threads don't compete with the work above. Ratings are cached
-    # per company for 30 days, keyword searches for 6 hours.
+    # What outside sites could add. The browser asks for it (see search_updates). Ratings
+    # are cached per company for 30 days, keyword searches for 6 hours.
     updates = {}
-    if q and scraper.start_keyword_search(q, cleaned.get("location", ""), keys=keys):
+    if q and scraper.keyword_search_due(q, cleaned.get("location", ""), keys=keys):
         updates.update(q=q, location=cleaned.get("location", ""))
-    rating_ids = scraper.start_ratings([job.employer for job in page_obj], keys)
+    rating_ids = scraper.ratings_due([job.employer for job in page_obj], keys)
     if rating_ids:
         updates["company"] = rating_ids
 
@@ -263,13 +281,18 @@ def search_jobs(request):
 
 def search_updates(request):
     """/search/updates/?q=&location=&company=1&company=2 - what background lookups found, as
-    JSON. Only reports: it never starts a lookup.
+    JSON. With start=1 (a page's first request) it starts the ones that are due.
 
         running   some lookup isn't finished, so ask again
         added     the keyword search finished and saved new postings
         ratings   {company id: HTML} for the companies that have a rating by now
     """
     ids = [int(pk) for pk in request.GET.getlist("company")[:PAGE_SIZE] if pk.isascii() and pk.isdigit() and len(pk) < 16]
+    if request.GET.get("start"):
+        keys = scraper.resolve_keys()
+        if request.GET.get("q"):
+            scraper.start_keyword_search(request.GET["q"], request.GET.get("location", ""), keys=keys)
+        scraper.start_ratings(ids, keys)
     pending = scraper.ratings_running(ids)
     search = {"running": False, "added": False}
     if request.GET.get("q"):
@@ -286,8 +309,12 @@ def search_updates(request):
 
 
 def company_card(request, pk):
-    """/jobs/<pk>/company/ - the job page's company card, as JSON, once its Glassdoor lookup is done."""
+    """/jobs/<pk>/company/ - the job page's company card, as JSON, once its Glassdoor lookup is
+    done. With start=1 (a page's first request) it starts the lookup if it is due."""
     job = get_object_or_404(JobPosting.objects.select_related("employer"), pk=pk)
+    if request.GET.get("start") and job.employer_id:
+        scraper.start_ratings([job.employer_id])
+        job.employer.refresh_from_db()
     running = bool(job.employer_id and scraper.ratings_running([job.employer_id]))
     html = "" if running else render_to_string("jobfinder/_company_card.html", {"company": job.employer})
     response = JsonResponse({"running": running, "html": html})
@@ -295,10 +322,11 @@ def company_card(request, pk):
     return response
 
 
+@_page_caching
 def job_detail(request, pk):
     """/jobs/<pk>/ - one posting, with a Save button."""
     job = get_object_or_404(JobPosting.objects.select_related("employer"), pk=pk)
-    looking_up = bool(scraper.start_ratings([job.employer])) if job.employer else False
+    looking_up = bool(scraper.ratings_due([job.employer]))
     saved = (
         request.user.is_authenticated
         and Application.objects.filter(user=request.user, job=job).exists()
@@ -337,12 +365,39 @@ def _compare_to_resume(user, job):
 def save_job(request, pk):
     """POST /jobs/<pk>/save/ - add a posting to Saved Jobs."""
     job = get_object_or_404(JobPosting, pk=pk)
-    _, created = Application.objects.get_or_create(user=request.user, job=job)
+    application, created = Application.objects.get_or_create(user=request.user, job=job)
+    if _wants_json(request):
+        return _save_json(request, job, application.pk)
     if created:
         messages.success(request, f"{job.title} saved.")
     else:
         messages.info(request, "That job is already saved.")
     return redirect(_next_page(request) or "jobfinder:tracker")
+
+
+def _wants_json(request):
+    return "application/json" in request.headers.get("Accept", "")
+
+
+def _save_json(request, job, application_id):
+    """Answer to static/js/save-jobs.js: the HTML that replaces the form, and the user's
+    saved jobs by status."""
+    on_job_page = request.POST.get("view") == "page"
+    html = render_to_string(
+        "jobfinder/_save_area.html" if on_job_page else "jobfinder/_save_button.html",
+        {"job": job, "saved": {job.pk: application_id} if application_id else {}, "next_url": _next_page(request) or ""},
+        request=request,
+    )
+    return JsonResponse({"saved": bool(application_id), "html": html, "counts": dict(_status_counts(request.user))})
+
+
+def _status_counts(user):
+    """[(status label, number of the user's saved jobs)]"""
+    counts = {}
+    if user.is_authenticated:
+        for status in user.applications.values_list("status", flat=True):
+            counts[status] = counts.get(status, 0) + 1
+    return [(label, counts.get(value, 0)) for value, label in Application.Status.choices]
 
 
 def _next_page(request):
@@ -437,6 +492,8 @@ def application_delete(request, pk):
     application = get_object_or_404(Application, pk=pk, user=request.user)
     if request.method == "POST":
         application.delete()
+        if _wants_json(request):
+            return _save_json(request, application.job, None)
         messages.success(request, "Removed from Saved Jobs.")
         return redirect(_next_page(request) or "jobfinder:tracker")
     return render(

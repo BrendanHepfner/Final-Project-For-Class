@@ -2,10 +2,7 @@
 // the resume has: clicking it removes the skill. One with an X is missing: clicking adds it.
 // The container (data-skill-url) names the resume's /documents/resume/<pk>/skill/ endpoint.
 (() => {
-  const root = document.querySelector("[data-skill-url]");
-  if (!root) return;
-  const url = root.dataset.skillUrl;
-  const csrf = root.dataset.csrf;
+  let root = null; // looked up at each click: search results get replaced (search-results.js)
   let notice = null;
   // Same Bootstrap classes the chips are rendered with (templates/jobfinder/_skill_chip.html).
   const LOOK = {
@@ -70,20 +67,23 @@
     notice.append(close);
   }
 
-  root.addEventListener("click", async (event) => {
+  document.addEventListener("click", async (event) => {
     const chip = event.target.closest(".skill-chip");
-    if (!chip || chip.disabled) return;
+    const owner = chip && chip.closest("[data-skill-url]");
+    if (!owner || chip.disabled) return;
+    root = owner;
     const action = chip.classList.contains("have") ? "remove" : "add";
     chip.disabled = true;
     try {
-      const response = await fetch(url, {
+      const response = await fetch(root.dataset.skillUrl, {
         method: "POST",
-        headers: { "X-CSRFToken": csrf, Accept: "application/json" },
+        headers: { "X-CSRFToken": root.dataset.csrf, Accept: "application/json" },
         body: new URLSearchParams({ skill: chip.dataset.skill, action }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error);
       sync(data.skills);
+      document.dispatchEvent(new Event("data:changed"));
       show(`${data.message} Click it again to undo.`, true);
     } catch (err) {
       show((err && err.message) || "Couldn't update your skills. Try again.", false);

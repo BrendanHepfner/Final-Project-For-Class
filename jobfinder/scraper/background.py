@@ -1,8 +1,10 @@
 """Ask outside APIs on background threads, so pages never wait for them.
 
-A page starts the work it needs (start_keyword_search, start_ratings), shows what is
-already in the database, and then asks /search/updates/ until the work is done
-(static/js/live-updates.js).
+A page shows what is already in the database, plus what could be looked up
+(keyword_search_due, ratings_due). The browser then asks /search/updates/, which starts the
+work (start_keyword_search, start_ratings), until it is done (static/js/live-updates.js).
+Pages don't start it themselves because the browser may load one that nobody looks at
+(static/js/prefetch.js), and lookups cost API calls.
 
 What is running is kept in memory, per server process. If the process stops, the work is
 simply started again by the next page that needs it.
@@ -64,6 +66,12 @@ def _due(query, location, keys):
     return bool(set(names) - settled)
 
 
+def keyword_search_due(query, location="", keys=None):
+    """Whether a search is being asked about, or should be. Starts nothing."""
+    key = refresh.normalize_search(query, location)
+    return key in _searches or _due(*key, keys if keys is not None else resolve_keys())
+
+
 def start_keyword_search(query, location="", keys=None):
     """Start asking the keyed APIs about a search, if it's due. Returns True while it is
     being asked, so the page knows to check back."""
@@ -104,14 +112,21 @@ def keyword_search_status(query, location=""):
 
 # ---------------------------------------------------------------- Glassdoor ratings
 
+def ratings_due(companies, keys=None):
+    """Ids of the companies (or ids) whose rating should be looked up, at most
+    RATINGS_PER_SEARCH. Starts nothing."""
+    companies = [c for c in companies if c]
+    if not companies or not glassdoor.is_configured(keys if keys is not None else resolve_keys()):
+        return []
+    return list(refresh.companies_needing_ratings(companies).values_list("pk", flat=True)[
+        :setting("RATINGS_PER_SEARCH")])
+
+
 def start_ratings(companies, keys=None):
     """Start looking up the Glassdoor ratings these companies need (at most
     RATINGS_PER_SEARCH). Returns the ids being looked up, including ones another page started."""
     keys = keys if keys is not None else resolve_keys()
-    if not glassdoor.is_configured(keys):
-        return []
-    needed = list(refresh.companies_needing_ratings([c for c in companies if c]).values_list("pk", flat=True)[
-        :setting("RATINGS_PER_SEARCH")])
+    needed = ratings_due(companies, keys)
     with _lock:
         new = [pk for pk in needed if pk not in _companies]
         _companies.update(new)
