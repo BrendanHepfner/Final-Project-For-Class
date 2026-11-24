@@ -2,42 +2,51 @@
 
 {% block title %}Saved Jobs | UM Job Helper{% endblock %}
 
+{% block hero %}
+  <section class="page-banner">
+    <div class="container">
+      <h1 class="h2">Saved Jobs</h1>
+      <p class="hero-sub mb-0">{% if applications %}{{ applications|length }} saved job{{ applications|length|pluralize }}. Update each one as you apply.{% else %}Jobs you save show up here.{% endif %}</p>
+    </div>
+  </section>
+{% endblock %}
+
 {% block content %}
-  <h1>Saved Jobs</h1>
   {% if applications %}
-    <div class="table-responsive">
-      <table class="table align-middle">
-        <thead>
-          <tr><th>Job</th><th>Company</th><th>Status</th><th>Closes</th><th>Notes</th><th>Saved</th><th></th></tr>
-        </thead>
-        <tbody>
-          {% for app in applications %}
-            <tr>
-              <td>{{ app.job.title }}</td>
-              <td>{{ app.job.company }}</td>
-              <td>{{ app.get_status_display }}</td>
-              <td>
-                {% if app.job.expires_at %}
-                  {{ app.job.expires_at|date:"M j, Y" }}
-                  {% if app.job.is_expired %}<span class="badge text-bg-danger">Expired</span>{% endif %}
+    {# Same card as the home page, with View / Edit / Remove on the right. #}
+    <div class="job-list">
+      {% for app in applications %}
+        <div class="job-card reveal">
+          <span class="job-initial" aria-hidden="true">{{ app.job.company|first|upper }}</span>
+          <div class="job-body">
+            <a class="job-title stretched-link" href="{{ app.job.get_absolute_url }}">{{ app.job.title }}</a>
+            <span class="d-block small">{{ app.job.company }}</span>
+            {% if app.job.location %}<span class="d-block small text-body-secondary">{{ app.job.location }}</span>{% endif %}
+            <span class="job-tags">
+              <span class="pill pill-match">{{ app.get_status_display }}</span>
+              {% if app.job.expires_at %}
+                {% if app.job.is_expired %}
+                  <span class="pill pill-urgent">Expired {{ app.job.expires_at|date:"M j, Y" }}</span>
                 {% else %}
-                  &mdash;
+                  <span class="pill {% if app.job.days_left <= 7 %}pill-urgent{% endif %}">Closes {{ app.job.expires_at|date:"M j, Y" }}</span>
                 {% endif %}
-              </td>
-              <td>{{ app.notes|truncatewords:12 }}</td>
-              <td>{{ app.date_added|date:"M j, Y" }}</td>
-              <td class="text-nowrap">
-                <a class="btn btn-sm btn-outline-primary" href="{{ app.job.get_absolute_url }}">View</a>
-                <a class="btn btn-sm btn-outline-primary" href="{% url 'jobfinder:application_edit' app.pk %}">Edit</a>
-                <a class="btn btn-sm btn-outline-danger" href="{% url 'jobfinder:application_delete' app.pk %}">Remove</a>
-              </td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
+              {% endif %}
+              <span class="pill">Saved {{ app.date_added|date:"M j, Y" }}</span>
+            </span>
+            {% if app.notes %}<p class="small text-body-secondary mt-2 mb-0">{{ app.notes|truncatewords:20 }}</p>{% endif %}
+          </div>
+          <div class="job-actions">
+            <a class="btn btn-sm btn-outline-primary" href="{{ app.job.get_absolute_url }}">View</a>
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'jobfinder:application_edit' app.pk %}">Edit</a>
+            <a class="btn btn-sm btn-outline-danger" href="{% url 'jobfinder:application_delete' app.pk %}">Remove</a>
+          </div>
+        </div>
+      {% endfor %}
     </div>
   {% else %}
-    <p>You haven't saved any jobs yet.</p>
-    <a class="btn btn-primary" href="{% url 'jobfinder:search_jobs' %}">Search postings</a>
+    <div class="card card-body text-center py-5">
+      <p class="text-body-secondary">You haven't saved any jobs yet.</p>
+      <a class="btn btn-primary align-self-center" href="{% url 'jobfinder:search_jobs' %}">Search postings</a>
+    </div>
   {% endif %}
 {% endblock %}

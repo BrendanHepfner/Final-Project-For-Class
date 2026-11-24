@@ -2,22 +2,46 @@
 
 {% block title %}Find a job | UM Job Helper{% endblock %}
 
-{% block content %}
-  <h1 class="mb-4">Find a job</h1>
-  <form method="get" class="mb-4">
-    <div class="row g-3">
-      <div class="col-md-4">{{ form.q.label_tag }} {{ form.q }}</div>
-      <div class="col-md-4">{{ form.location.label_tag }} {{ form.location }}</div>
-      <div class="col-6 col-md-2 d-flex align-items-end">
-        {{ form.filter_button }}
-      </div>
-      <div class="col-6 col-md-2 d-flex align-items-end">
-        <button type="submit" class="btn btn-primary w-100">Search</button>
+{% block body_class %}page-search{% endblock %}
+
+{% block hero %}
+  {# White band under the navbar: search bar, then the Filters and Sort by buttons. #}
+  <section class="search-band">
+  <div class="container">
+  <h1 class="visually-hidden">Find a job</h1>
+  <form method="get" id="search-form" data-loading>
+    <div class="search-bar">
+      <label class="search-field" for="{{ form.q.id_for_label }}">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <span class="visually-hidden">{{ form.q.label }}</span>
+        {{ form.q }}
+      </label>
+      <label class="search-field" for="{{ form.location.id_for_label }}">
+        <i class="bi bi-geo-alt" aria-hidden="true"></i>
+        <span class="visually-hidden">{{ form.location.label }}</span>
+        {{ form.location }}
+      </label>
+      <button type="submit" class="btn btn-primary">Find jobs</button>
+    </div>
+
+    <div class="search-toolbar d-flex flex-wrap align-items-center gap-2 mt-3">
+      {{ form.filter_button }}
+      {% comment %}
+        Sort by: a styled menu on top of the real <select>. The <select> stays (hidden) because the
+        form sends it and static/js/match-sort.js edits its options; the menu is rebuilt from it
+        each time it opens (script below). Picking an option searches again.
+      {% endcomment %}
+      <div class="dropdown">
+        <button class="btn btn-outline-primary btn-sm dropdown-toggle" type="button" id="sort-button" data-bs-toggle="dropdown" aria-expanded="false">
+          <i class="bi bi-sort-down me-1" aria-hidden="true"></i>Sort by: <span id="sort-current"></span>
+        </button>
+        <ul class="dropdown-menu" id="sort-menu" aria-labelledby="sort-button"></ul>
+        <span class="d-none"><label for="{{ form.sort.id_for_label }}">Sort by</label>{{ form.sort }}</span>
       </div>
     </div>
 
-    <div class="collapse {% if form.filter_count %}show{% endif %} mt-3" id="filterPanel">
-      <div class="card card-body">
+    <div class="collapse {% if form.filter_count %}show{% endif %}" id="filterPanel">
+      <div class="filter-panel mt-3">
         <div class="row g-3">
           <div class="col-6 col-md-4 col-lg">
             <span class="form-label d-block">Job type</span>
@@ -46,18 +70,17 @@
               </div>
             {% endfor %}
           </div>
-          <div class="col-6 col-md-4 col-lg">{{ form.posted.label_tag }} {{ form.posted }}</div>
-          <div class="col-6 col-md-4 col-lg">{{ form.closing.label_tag }} {{ form.closing }}</div>
-          <div class="col-6 col-md-4 col-lg">{{ form.sort.label_tag }} {{ form.sort }}</div>
-        </div>
-        {% if form.has_resume %}
-          <div class="row g-3 mt-1">
-            <div class="col-6 col-md-4">{{ form.resume.label_tag }} {{ form.resume }}</div>
+          <div class="col-6 col-md-4 col-lg">
+            {{ form.posted.label_tag }} {{ form.posted }}
+            <div class="mt-3">{{ form.closing.label_tag }} {{ form.closing }}</div>
           </div>
-        {% endif %}
-        <div class="mt-3 d-flex gap-2">
-          <button type="submit" class="btn btn-primary">Apply filters</button>
-          <a class="btn btn-outline-secondary" href="{% url 'jobfinder:search_jobs' %}">Clear all</a>
+          {% if form.has_resume %}
+            <div class="col-6 col-md-4 col-lg">{{ form.resume.label_tag }} {{ form.resume }}</div>
+          {% endif %}
+        </div>
+        <div class="filter-actions">
+          <button type="submit" class="btn btn-primary btn-sm">Apply filters</button>
+          <a class="btn btn-outline-secondary btn-sm" href="{% url 'jobfinder:search_jobs' %}">Clear all</a>
         </div>
       </div>
     </div>
@@ -90,7 +113,46 @@
       input.addEventListener("input", update);
       update();
     })();
+
+    // Sort by: the styled menu mirrors the hidden <select>. Picking an item sets the
+    // <select> and searches again right away (no Apply button needed).
+    (function () {
+      const sort = document.getElementById("{{ form.sort.id_for_label }}");
+      const form = document.getElementById("search-form");
+      const button = document.getElementById("sort-button");
+      const menu = document.getElementById("sort-menu");
+      const current = document.getElementById("sort-current");
+      if (!sort || !form || !menu) return;
+
+      function showCurrent() {
+        const chosen = sort.options[sort.selectedIndex];
+        current.textContent = chosen ? chosen.text : "";
+      }
+      function buildMenu() {  // read the options fresh: Jace's script may have added/removed "Best match"
+        menu.replaceChildren(...Array.from(sort.options).map(option => {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = "dropdown-item" + (option.value === sort.value ? " active" : "");
+          item.textContent = option.text;
+          item.addEventListener("click", () => {
+            sort.value = option.value;
+            sort.dispatchEvent(new Event("change"));
+          });
+          const li = document.createElement("li");
+          li.append(item);
+          return li;
+        }));
+      }
+      button.addEventListener("show.bs.dropdown", buildMenu);
+      sort.addEventListener("change", () => { showCurrent(); form.requestSubmit(); });
+      showCurrent();
+    })();
   </script>
+  </div>
+  </section>
+{% endblock %}
+
+{% block content %}
 
   {% if refreshing %}
     <div class="alert alert-info d-flex align-items-center gap-2" role="status">
@@ -110,41 +172,44 @@
     <h2 class="h5 mb-3">{{ total }} posting{{ total|pluralize }}
       {% if resume %}<span class="fs-6 fw-normal text-body-secondary">&middot; match scores for <a href="{{ resume.get_absolute_url }}">{{ resume.name }}</a></span>{% endif %}
     </h2>
-    {% if resume and total %}<p class="small text-body-secondary mt-n2">Click a skill to add it to your skills or remove it.</p>{% endif %}
+    {% if resume and total %}<p class="small text-body-secondary mt-n2">Open "Why … match" on a job to see its scores. Click a skill there to add it to your skills or remove it.</p>{% endif %}
   {% endwith %}
+  {% load saved_jobs %}{% saved_jobs_lookup as saved %}
   <div class="list-group"{% if resume %} data-skill-url="{% url 'documents:resume_skill' resume.pk %}" data-csrf="{{ csrf_token }}" data-skill-reload{% endif %}>
     {% for job in page_obj %}
-      <div class="list-group-item d-flex justify-content-between align-items-center gap-3">
-        {% if job.fit %}
-          {% with s=job.fit.score %}
-            <div class="match-score {% if s >= 75 %}great{% elif s >= 55 %}good{% elif s >= 40 %}fair{% else %}poor{% endif %}"
-                 style="--p: {{ s }}" title="Match score: {{ s }} / 100" aria-label="Match score {{ s }} out of 100">{{ s|floatformat:0 }}</div>
-          {% endwith %}
-        {% endif %}
-        <div class="flex-grow-1">
-          <strong>{{ job.title }}</strong>
-          <span class="badge text-bg-secondary ms-2">{{ job.get_job_type_display }}</span>
-          {% if job.experience_level and job.experience_level != "intern" %}
-            <span class="badge text-bg-light border ms-1">{{ job.get_experience_level_display }}</span>
-          {% endif %}
-          {% if job.salary_display %}
-            <span class="badge text-bg-success ms-1">{{ job.salary_display }}</span>
-          {% endif %}
-          {% if job.expires_at %}
-            {% if job.days_left <= 7 %}
-              <span class="badge text-bg-warning ms-1">Closes {{ job.expires_at|date:"M j" }}</span>
-            {% else %}
-              <span class="badge text-bg-light border ms-1">Closes {{ job.expires_at|date:"M j" }}</span>
-            {% endif %}
-          {% endif %}
-          <div class="text-body-secondary">
+      {% comment %}
+        Same card as the home page: [company letter] title / company / location / tags [>].
+        The match score is the "% match" tag; its details (score bars, skill chips) fold open
+        under "Why ...% match". The whole card opens the job (stretched link); the fold and the
+        skill chips stay clickable on top of it.
+      {% endcomment %}
+      <div class="list-group-item job-card">
+        <span class="job-initial" aria-hidden="true">{{ job.company|first|upper }}</span>
+        <div class="job-body">
+          <a class="job-title stretched-link" href="{{ job.get_absolute_url }}"><strong>{{ job.title }}</strong></a>
+          <span class="d-block small">
             {{ job.company }}
             {% if job.employer.rating %}
               <span class="text-warning-emphasis text-nowrap ms-1" title="Glassdoor rating{% if job.employer.reviews_count %} from {{ job.employer.reviews_count }} reviews{% endif %}"><i class="bi bi-star-fill text-warning"></i> {{ job.employer.rating }}</span>
             {% endif %}
-            {% if job.location %} &middot; {{ job.location }}{% endif %}
-          </div>
+          </span>
+          {% if job.location %}<span class="d-block small text-body-secondary">{{ job.location }}</span>{% endif %}
+          <span class="job-tags">
+            {% if job.fit %}<span class="pill pill-match match-score-pill" title="Match score: {{ job.fit.score }} / 100">{{ job.fit.score|floatformat:0 }}% match</span>{% endif %}
+            <span class="pill">{{ job.get_job_type_display }}</span>
+            {% if job.experience_level and job.experience_level != "intern" %}
+              <span class="pill">{{ job.get_experience_level_display }}</span>
+            {% endif %}
+            {% if job.salary_display %}
+              <span class="pill pill-pay">{{ job.salary_display }}</span>
+            {% endif %}
+            {% if job.expires_at %}
+              <span class="pill {% if job.days_left <= 7 %}pill-urgent{% endif %}">Closes {{ job.expires_at|date:"M j" }}</span>
+            {% endif %}
+          </span>
           {% if job.fit %}
+          <details class="match-details">
+            <summary>Why {{ job.fit.score|floatformat:0 }}% match</summary>
             <div class="match-bars small text-body-secondary mt-1">
               <span title="How well the posting's text and skills match your resume">Resume fit {{ job.fit.resume_score|floatformat:0 }}<span class="match-bar"><span style="width: {{ job.fit.resume_score }}%"></span></span></span>
               <span title="How well the title matches your search">Keywords {% if job.fit.keyword_score is None %}&ndash;{% else %}{{ job.fit.keyword_score|floatformat:0 }}{% endif %}<span class="match-bar"><span style="width: {{ job.fit.keyword_score|default:0 }}%"></span></span></span>
@@ -155,9 +220,10 @@
               {% for s in job.fit.skills_missing|slice:":6" %}{% include "jobfinder/_skill_chip.html" with have=False %}{% endfor %}
               {% for f in job.fit.flags %}<span class="badge rounded-pill {% if f|slice:':9' == 'clearance' %}text-bg-danger{% else %}text-bg-warning-subtle text-warning-emphasis border border-warning-subtle{% endif %} me-1">{{ f }}</span>{% endfor %}
             </div>
+          </details>
           {% endif %}
         </div>
-        <a class="btn btn-outline-primary btn-sm" href="{{ job.get_absolute_url }}">View</a>
+        {% include "jobfinder/_save_button.html" with job=job saved=saved %}
       </div>
     {% empty %}
       <div class="list-group-item">No postings match your search.</div>
