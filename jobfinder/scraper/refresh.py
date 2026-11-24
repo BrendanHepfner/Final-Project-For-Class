@@ -20,7 +20,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from ..models import Company, CompanyBoard, JobFetchLog, JobPosting
-from . import glassdoor, sources
+from . import glassdoor, sources, worker
 from .conf import resolve_keys, setting
 from .dedupe import mark_duplicates
 from ..matching.features import fill_match_features
@@ -260,12 +260,18 @@ def refresh_company_ratings(companies=None, keys=None, limit=None, report=None):
 
 # ---------------------------------------------------------------- background refresh
 
+# A refresh isn't started again within this long, even if it left something stale (a site
+# that is down, say).
+RESTART_MINUTES = 5
+
 _lock = threading.Lock()
-_thread = None
+_process = None     # the refresh, when it runs as its own process (the usual way: worker.py)
+_thread = None      # the same on a thread, when it can't
+_started = None     # when the last one started
 
 
 def is_refreshing():
-    return _thread is not None and _thread.is_alive()
+    return (_process is not None and _process.poll() is None) or (_thread is not None and _thread.is_alive())
 
 
 def _run_in_background():
@@ -279,17 +285,20 @@ def _run_in_background():
 
 
 def refresh_in_background_if_stale():
-    """Start refresh_all() on a background thread if boards are out of date.
+    """Start refresh_all() in the background (in its own process) if boards are out of date.
 
     Returns True while a refresh is running, so the page can say results are updating.
     Does nothing (returns False) when settings.JOB_FETCH["AUTO_REFRESH"] is False.
     """
-    global _thread
+    global _process, _thread, _started
     if not setting("AUTO_REFRESH"):
         return False
     with _lock:
         if is_refreshing():
             return True
+        now = timezone.now()
+        if _started and now - _started < timedelta(minutes=RESTART_MINUTES):
+            return False
         if not CompanyBoard.objects.exists():
             sync_companies_file()  # first run on a new database
         remotive_due = setting("ENABLE_REMOTIVE") and not _fresh_log("remotive")
@@ -298,6 +307,13 @@ def refresh_in_background_if_stale():
         index_due = JobPosting.objects.filter(is_active=True, skills__isnull=True).exists()
         if not stale_boards() and not remotive_due and not github_due and not index_due:
             return False
+        _started = now
+        if not connection.is_in_memory_db():  # another process couldn't see the tests' database
+            try:
+                _process = worker.start()
+                return True
+            except OSError:
+                log.exception("could not start the refresh process; using a thread")
         _thread = threading.Thread(target=_run_in_background, name="job-refresh", daemon=True)
         _thread.start()
         return True

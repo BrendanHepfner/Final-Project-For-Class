@@ -11,18 +11,23 @@ from .features import compute, fill_match_features  # noqa: F401
 from .index import ROW_FIELDS, Columns, get_index
 from .score import resume_skills, score_columns  # noqa: F401
 
+# Most postings to index on the fly for one search (2 ms each). Only a first download has more;
+# the rest go without a score until it finishes.
+MAX_ON_THE_FLY = 300
 CHUNK = 900  # keeps each IN (...) under SQLite's variable limit
 
 
 def load_rows(ids):
     """ROW_FIELDS for each posting id. Postings with no match features yet get them on the
-    fly (not saved; the next refresh saves them)."""
+    fly (not saved; the next refresh saves them), but no more than MAX_ON_THE_FLY of them."""
     from ..models import JobPosting
 
     rows, missing = [], []
     for start in range(0, len(ids), CHUNK):
         for row in JobPosting.objects.filter(pk__in=ids[start:start + CHUNK]).values(*ROW_FIELDS):
             (missing if row["skills"] is None or row["match_terms"] is None else rows).append(row)
+    place = {pk: i for i, pk in enumerate(ids)}  # the first results matter most
+    missing = sorted(missing, key=lambda row: place[row["id"]])[:MAX_ON_THE_FLY]
     hashes = {}
     for start in range(0, len(missing), CHUNK):
         chunk = {row["id"]: row for row in missing[start:start + CHUNK]}

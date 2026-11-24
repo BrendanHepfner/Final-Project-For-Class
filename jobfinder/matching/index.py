@@ -7,7 +7,7 @@ Keeping it up to date: MatchIndexState holds a random token. mark_changed() repl
 token whenever postings change, and an index with a different token is out of date. Small
 databases rebuild right away; large ones keep answering from the old index while a
 background thread builds the new one. Postings the index doesn't have yet are scored
-from their rows (see __init__.py), so none are ever missing.
+from their rows (see __init__.py).
 """
 import json
 import logging
@@ -333,8 +333,13 @@ def refresh_index():
 
 
 def _refresh_in_background():
-    """Start bringing the index up to date, unless that's already happening."""
+    """Start bringing the index up to date, unless that's already happening. During a
+    refresh, wait for it: its process builds and saves the index, so we only have to load it."""
     global _background
+    from ..scraper import is_refreshing
+
+    if is_refreshing():
+        return
 
     def run():
         try:
