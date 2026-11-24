@@ -82,18 +82,15 @@ class JobSearchForm(forms.Form):
 
     MATCH_SORT = ("match", "Best match")
 
-    def __init__(self, *args, resumes=(), **kwargs):
+    def __init__(self, *args, resumes=(), title_options=(), location_options=(), **kwargs):
         super().__init__(*args, **kwargs)
+        self.title_options = title_options
+        self.location_options = location_options
         self.has_resume = bool(resumes)
         self.fields["resume"].choices = [(str(r.pk), r.name) for r in resumes]
         if resumes:
             self.fields["sort"].choices = [self.MATCH_SORT, *self.fields["sort"].choices]
             self.fields["sort"].initial = "match"
-
-    def __init__(self, *args, title_options=(), location_options=(), **kwargs):
-        super().__init__(*args, **kwargs)
-        self.title_options = title_options
-        self.location_options = location_options
 
     @property
     def filter_count(self):
