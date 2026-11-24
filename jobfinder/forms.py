@@ -119,14 +119,14 @@ class JobSearchForm(forms.Form):
     def filter_button(self):
         """The 'Filters' toggle button, with a badge for the active filter count."""
         badge = (
-            format_html(' <span class="badge text-bg-primary">{}</span>', self.filter_count)
+            format_html(' <span class="badge rounded-pill text-bg-primary ms-1">{}</span>', self.filter_count)
             if self.filter_count
             else ""
         )
         return format_html(
-            '<button class="btn btn-outline-primary w-100" type="button" '
+            '<button class="btn btn-outline-primary btn-sm" type="button" '
             'data-bs-toggle="collapse" data-bs-target="#filterPanel" aria-controls="filterPanel">'
-            '<i class="bi bi-funnel"></i> Filters{}</button>',
+            '<i class="bi bi-funnel me-1"></i>Filters{}</button>',
             badge,
         )
 

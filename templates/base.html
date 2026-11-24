@@ -7,28 +7,60 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap">
   <title>{% block title %}UM Job Helper{% endblock %}</title>
+  {# Installable app: opens in its own window with no address bar (templates/manifest.webmanifest). #}
+  <link rel="manifest" href="{% url 'jobfinder:manifest' %}">
+  <meta name="theme-color" content="#70193D">
+  <meta name="application-name" content="UM Job Helper">
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'icons/favicon-32.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon.png' %}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Job Helper">
   <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
-<body>
-  <header>
-  <nav class="navbar navbar-dark bg-primary">
-    <div class="container">
-      <div class="d-flex align-items-center gap-2">
-        <a class="navbar-brand fw-bold me-2" href="{% url 'jobfinder:home' %}">UM Job Helper</a>
-        <a class="nav-icon {% if request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'jobfinder:home' %}" aria-label="Home" title="Home"><i class="bi bi-house-fill"></i></a>
-        <a class="nav-icon {% if request.resolver_match.url_name == 'search_jobs' %}active{% endif %}" href="{% url 'jobfinder:search_jobs' %}" aria-label="Search jobs" title="Search jobs"><i class="bi bi-search"></i></a>
-      </div>
-      <div class="d-flex align-items-center gap-2 text-white">
+<body class="{% block body_class %}{% endblock %}">
+  {# Loading: shown while a search is running (see the script at the bottom). #}
+  <div class="search-progress" aria-hidden="true"></div>
+  <div class="search-toast" role="status" aria-live="polite">
+    <div class="spinner-ring" aria-hidden="true"></div>
+    <div><strong>Searching job boards…</strong><small>Checking company postings for you</small></div>
+  </div>
+
+  {# Title strip: only shows in the installed app's window (style.css section 15). #}
+  <div class="app-titlebar" aria-hidden="true">
+    <img src="{% static 'icons/favicon-32.png' %}" alt=""><span>UM Job Helper</span>
+  </div>
+
+  <header class="site-nav sticky-top">
+    <div class="container d-flex align-items-center justify-content-between">
+      {# Logo: same drawing as JobFinderPrototype/docs/um-job-helper-logo.svg; colors come from style.css #}
+      <a class="brand" href="{% url 'jobfinder:home' %}" aria-label="UM Job Helper home">
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <rect class="logo-tile" width="64" height="64" rx="14"/>
+          <path class="logo-case" d="M24 20v-4a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4" fill="none" stroke-width="3.5" stroke-linecap="round"/>
+          <rect class="logo-case" x="10" y="20" width="44" height="32" rx="5" fill="none" stroke-width="3.5"/>
+          <polyline class="logo-peaks" points="17,45 25,31 32,40 39,31 47,45" fill="none" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+        <span><span class="brand-um">UM</span><span class="brand-jh">Job Helper</span></span>
+      </a>
+
+      {% with page=request.resolver_match.url_name %}
+      <nav class="d-flex align-items-center" aria-label="Main">
+        {# Shown only when the browser offers to install the app (script at the bottom). #}
+        <button class="nav-item-x install-app" type="button" id="install-app" hidden><i class="bi bi-window-plus"></i>Install app</button>
+        <a class="nav-item-x {% if page == 'home' %}active{% endif %}" href="{% url 'jobfinder:home' %}"><i class="bi bi-house-door"></i>Home</a>
+        <a class="nav-item-x {% if page == 'search_jobs' or page == 'job_detail' %}active{% endif %}" href="{% url 'jobfinder:search_jobs' %}"><i class="bi bi-search"></i>Search jobs</a>
         {% if user.is_authenticated %}
-          <span>Hi, {{ user.username }}</span>
+          <a class="nav-item-x {% if page in 'tracker application_edit application_delete' %}active{% endif %}" href="{% url 'jobfinder:tracker' %}"><i class="bi bi-bookmark"></i>Saved Jobs</a>
           <div class="dropdown">
-            <button class="btn btn-outline-light" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Menu">
-              <i class="bi bi-list fs-5"></i>
+            <button class="nav-item-x {% if page == 'user_information' %}active{% endif %}" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu for {{ user.username }}">
+              <i class="bi bi-person-circle"></i><span>{{ user.username }} <i class="bi bi-caret-down-fill nav-caret"></i></span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
-              <li><a class="dropdown-item {% if request.resolver_match.url_name == 'user_information' %}active{% endif %}" href="{% url 'jobfinder:user_information' %}">My Information</a></li>
-              <li><a class="dropdown-item {% if request.resolver_match.url_name in 'tracker application_edit application_delete' %}active{% endif %}" href="{% url 'jobfinder:tracker' %}">Saved Jobs</a></li>
+              <li><a class="dropdown-item" href="{% url 'jobfinder:user_information' %}">My Information</a></li>
+              <li><a class="dropdown-item" href="{% url 'jobfinder:tracker' %}">Saved Jobs</a></li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <form method="post" action="{% url 'logout' %}" class="m-0">
@@ -39,31 +71,64 @@
             </ul>
           </div>
         {% else %}
-          <a class="btn btn-outline-light" href="{% url 'login' %}">Log in</a>
-          <a class="btn btn-light" href="{% url 'signup' %}">Sign up</a>
+          <a class="btn btn-outline-light btn-sm ms-3" href="{% url 'login' %}">Log in</a>
+          <a class="btn btn-light btn-sm ms-2" href="{% url 'signup' %}">Sign up</a>
         {% endif %}
-      </div>
+      </nav>
+      {% endwith %}
     </div>
-  </nav>
-</header>
+  </header>
+
+  {# Full-width area right under the navbar (home banner, search bar). #}
+  {% block hero %}{% endblock %}
 
   {% if messages %}
-  <div class="container mt-3">
-    {% for message in messages %}
-      <div class="alert alert-{{ message.tags }}">{{ message }}</div>
-    {% endfor %}
-  </div>
-{% endif %}
+    <div class="container mt-3">
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags }}">{{ message }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
 
   <main class="container py-4">
     {% block content %}{% endblock %}
   </main>
+
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   {% block scripts %}{% endblock %}
   <script>
-  document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea").forEach(el => el.classList.add("form-control"));
-  document.querySelectorAll("select").forEach(el => el.classList.add("form-select"));
-  document.querySelectorAll("label:not(.form-check-label)").forEach(el => el.classList.add("form-label"));
-</script>
+    document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea").forEach(el => el.classList.add("form-control"));
+    document.querySelectorAll("select").forEach(el => el.classList.add("form-select"));
+    document.querySelectorAll("label:not(.form-check-label)").forEach(el => el.classList.add("form-label"));
+
+    // Loading: any form marked data-loading shows the top bar + "Searching job boards…"
+    // while the next page loads. "pageshow" hides it again if the user comes back with Back.
+    document.querySelectorAll("form[data-loading]").forEach(form =>
+      form.addEventListener("submit", () => document.body.classList.add("is-searching")));
+    window.addEventListener("pageshow", () => document.body.classList.remove("is-searching"));
+
+    // "Install app": Chrome and Edge fire beforeinstallprompt when the site can be installed.
+    // Keep that event, show the button, and open the browser's install dialog when it is clicked.
+    // Once installed the app opens in its own window (see manifest.webmanifest).
+    (function () {
+      const button = document.getElementById("install-app");
+      let installEvent = null;
+      window.addEventListener("beforeinstallprompt", (event) => {
+        event.preventDefault();
+        installEvent = event;
+        button.hidden = false;
+      });
+      button.addEventListener("click", async () => {
+        if (!installEvent) return;
+        installEvent.prompt();
+        await installEvent.userChoice;
+        installEvent = null;
+        button.hidden = true;
+      });
+      window.addEventListener("appinstalled", () => { button.hidden = true; });
+    })();
+  </script>
+  {# Styled dropdowns for every <select> (runs after the line above that adds .form-select). #}
+  <script src="{% static 'js/select-menus.js' %}"></script>
 </body>
 </html>

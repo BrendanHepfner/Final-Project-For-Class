@@ -1,39 +1,357 @@
+/* =========================================================================
+   UM JOB HELPER — SITE STYLE (Thomas)
+   1. Colors and font      5. Navbar + logo           9. Search page band
+   2. Buttons              6. Home banner            10. Loading indicator
+   3. Cards and lists      7. Search bar             11. Scroll animations
+   4. Forms                8. Home job cards
+   Every color lives in section 1, so changing a color there changes it everywhere.
+   ========================================================================= */
+
+/* ---------- 1. Colors and font ---------- */
 :root {
+  --um-maroon: #70193D;        /* UM maroon, from the logo */
+  --um-maroon-dark: #5A1431;   /* hover on maroon buttons (the navbar and banners use --um-maroon) */
+  --um-maroon-deep: #4E1029;   /* pressed buttons */
+  --um-blush: #F6EDF1;         /* pale maroon for soft highlights */
+  --um-silver: #C9CBCE;        /* briefcase grey, from the logo */
+  --page: #F5F3F4;             /* page background */
+  --line: #E3DCDF;             /* hairline borders */
+  --hover: #FAF6F7;            /* light hover background */
+  --ink: #1F1A1C;              /* main text */
+  --muted: #625A5E;            /* secondary text */
+  --radius: 10px;              /* cards and panels */
+
+  /* Point Bootstrap's own variables at our colors and font */
+  --bs-body-font-family: "Source Sans 3", system-ui, sans-serif;
+  --bs-body-color: var(--ink);
+  --bs-body-bg: var(--page);
+  --bs-secondary-color: var(--muted);
+  --bs-border-color: var(--line);
   --bs-primary: #70193D;
   --bs-primary-rgb: 112, 25, 61;
   --bs-link-color: #70193D;
   --bs-link-color-rgb: 112, 25, 61;
-  --bs-link-hover-color: #55122E;
-  --bs-link-hover-color-rgb: 85, 18, 46;
+  --bs-link-hover-color: #5A1431;
+  --bs-link-hover-color-rgb: 90, 20, 49;
 }
+body { background-color: var(--page); }
+h1, h2, h3, h4, h5, h6 { font-weight: 600; letter-spacing: -.01em; }
+
+/* ---------- 2. Buttons ----------
+   Every button is a pill with semibold text.
+   Filled maroon = the main action. Outlined maroon = everything else. */
+.btn { border-radius: 999px; font-weight: 600; padding: .5rem 1.15rem; transition: background-color .15s, color .15s, border-color .15s, box-shadow .15s; }
+.btn-sm { padding: .3rem .9rem; }
+.btn-lg { padding: .7rem 1.5rem; }
 .btn-primary {
-  --bs-btn-bg: #70193D;
-  --bs-btn-border-color: #70193D;
-  --bs-btn-hover-bg: #55122E;
-  --bs-btn-hover-border-color: #55122E;
-  --bs-btn-active-bg: #55122E;
-  --bs-btn-active-border-color: #55122E;
-  --bs-btn-disabled-bg: #70193D;
-  --bs-btn-disabled-border-color: #70193D;
+  --bs-btn-bg: var(--um-maroon); --bs-btn-border-color: var(--um-maroon);
+  --bs-btn-hover-bg: var(--um-maroon-dark); --bs-btn-hover-border-color: var(--um-maroon-dark);
+  --bs-btn-active-bg: var(--um-maroon-deep); --bs-btn-active-border-color: var(--um-maroon-deep);
+  --bs-btn-disabled-bg: var(--um-maroon); --bs-btn-disabled-border-color: var(--um-maroon);
 }
-.btn-outline-primary {
-  --bs-btn-color: #70193D;
-  --bs-btn-border-color: #70193D;
-  --bs-btn-hover-bg: #70193D;
-  --bs-btn-hover-border-color: #70193D;
-  --bs-btn-active-bg: #70193D;
-  --bs-btn-active-border-color: #70193D;
+/* outline-primary and outline-secondary look the same, so every secondary button matches */
+.btn-outline-primary, .btn-outline-secondary {
+  --bs-btn-color: var(--um-maroon); --bs-btn-border-color: var(--um-maroon);
+  --bs-btn-hover-color: var(--um-maroon-deep); --bs-btn-hover-bg: var(--um-blush); --bs-btn-hover-border-color: var(--um-maroon-deep);
+  --bs-btn-active-color: var(--um-maroon-deep); --bs-btn-active-bg: var(--um-blush); --bs-btn-active-border-color: var(--um-maroon-deep);
 }
+/* Plain text links that should look like links (not buttons) */
+.text-link { color: var(--um-maroon); font-weight: 600; text-decoration: none; }
+.text-link:hover { color: var(--um-maroon-dark); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---------- 3. Cards and lists ----------
+   White, hairline border, rounded; they lift slightly on hover. */
+.card, .list-group-item { border-color: var(--line); }
+.card { border-radius: var(--radius); }
+.list-group { --bs-list-group-border-radius: var(--radius); }
+.dropdown-menu { border-color: var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(31, 26, 28, .12); }
+.dropdown-item.active, .dropdown-item:active { background-color: var(--um-maroon); }
 .auth-card { max-width: 420px; }
+
+/* ---------- 4. Forms ---------- */
 .errorlist { color: var(--bs-danger); list-style: none; padding: 0; margin: 0 0 .5rem; }
 .helptext { font-size: .8rem; color: var(--bs-secondary-color); }
+.form-label { font-weight: 600; font-size: .9rem; }
+.form-control:focus, .form-select:focus { border-color: var(--um-maroon); box-shadow: 0 0 0 3px rgba(112, 25, 61, .15); }
+.form-check-input:checked { background-color: var(--um-maroon); border-color: var(--um-maroon); }
+.form-check-input:focus { border-color: var(--um-maroon); box-shadow: 0 0 0 3px rgba(112, 25, 61, .15); }
 
-body { background-color: #F7F4F5; }
-.navbar { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
-.card, .list-group-item { border-color: #E3DCDF; }
-.nav-icon { color: rgba(255, 255, 255, 0.75); font-size: 1.25rem; line-height: 1; padding: 8px 10px; border-radius: 6px; text-decoration: none; }
-.nav-icon:hover { color: #fff; background: rgba(255, 255, 255, 0.15); }
-.nav-icon.active { color: #fff; background: rgba(255, 255, 255, 0.25); }
+/* ---------- 5. Navbar + logo ----------
+   Maroon bar; links are an icon over a small label (like LinkedIn).
+   The current page is white with a silver underline. */
+.site-nav { background: var(--um-maroon); z-index: 1030; padding: .65rem 0; }  /* same space above and below */
+.site-nav > .container, .site-nav nav { align-items: center; }
+.brand { display: flex; align-items: center; gap: .55rem; text-decoration: none; }
+.brand svg { width: 36px; height: 36px; }
+.brand .logo-tile { fill: #fff; }                       /* white tile so it shows on maroon */
+.brand .logo-case, .brand .logo-peaks { stroke: var(--um-maroon); }
+.brand-um { display: block; font-weight: 700; font-size: 1.1rem; line-height: 1; color: #fff; }
+.brand-jh { display: block; font-size: .6rem; letter-spacing: .3em; text-transform: uppercase; color: #E3C9D3; margin-top: 3px; }
+.nav-item-x {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: .4rem .6rem;
+  color: rgba(255, 255, 255, .72); background: none; border: 0; border-radius: 8px;
+  font-size: .78rem; text-decoration: none; transition: color .15s, background-color .15s;
+}
+.nav-item-x i { font-size: 1.25rem; line-height: 1.1; }
+.nav-item-x .nav-caret { font-size: .6rem; }
+.nav-item-x:hover, .nav-item-x.active, .nav-item-x[aria-expanded="true"] { color: #fff; }
+.nav-item-x:hover { background: rgba(255, 255, 255, .08); }
+.nav-item-x.active { background: rgba(255, 255, 255, .16); }
+
+/* ---------- 6. Home banner ----------
+   The same maroon as the navbar and the logo (#70193D), so the header and banner are one block. */
+.hero-banner { background: var(--um-maroon); color: #fff; padding: 2.5rem 0 2.75rem; }
+.hero-sub { color: rgba(255, 255, 255, .78); }
+
+/* ---------- 7. Search bar ----------
+   One white box with two fields (what + where) and the Find jobs button, like Indeed. */
+.search-bar { display: flex; flex-wrap: wrap; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 2px 6px rgba(31, 26, 28, .06); }
+.search-bar:focus-within { border-color: var(--um-maroon); box-shadow: 0 0 0 3px rgba(112, 25, 61, .15); }
+.hero-banner .search-bar { border-color: transparent; }
+.search-field { flex: 1 1 220px; display: flex; align-items: center; gap: .55rem; margin: 0; padding: 0 1rem; font-weight: 400; }
+.search-field + .search-field { border-left: 1px solid var(--line); }
+.search-field i { color: var(--muted); }
+.search-field input, .search-field .form-control { border: 0; outline: 0; box-shadow: none; background: transparent; padding: .8rem 0; width: 100%; color: var(--ink); }
+.search-field .form-control:focus { box-shadow: none; }
+.search-bar > .btn { margin: .4rem; }
+
+/* ---------- 8. Job cards (home page AND search results) ----------
+   One card:  [ring or letter]  Title                          [>]
+                                Company  (★ rating)
+                                Location
+                                [type] [level] [pay] [closes ...]
+                                (search, with a resume: score bars + skill chips)
+   The whole card is clickable. Home cards are an <a>; search cards use a
+   "stretched link" on the title so the skill chips inside can still be clicked. */
+.job-list,
+.page-search main .list-group { display: grid; gap: .6rem; }
+
+.job-card {
+  position: relative; display: flex; align-items: center; gap: 1rem; padding: 1rem 1.1rem;
+  background: #fff; color: var(--ink); text-decoration: none;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  transition: box-shadow .15s, border-color .15s;
+}
+.list-group-item.job-card { border-width: 1px !important; border-radius: var(--radius) !important; }  /* beats Bootstrap's joined-list borders */
+.job-card:hover { color: var(--ink); border-color: #D3C6CB !important; box-shadow: 0 4px 14px rgba(31, 26, 28, .08); }
+
+/* Left: company letter square, or the match ring (same 44px size) */
+.job-initial { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center; background: var(--um-blush); color: var(--um-maroon); font-weight: 700; }
+.job-card .match-score { width: 44px; height: 44px; font-size: .95rem; }
+
+/* Middle: text */
+.job-body { flex: 1 1 auto; min-width: 0; }
+.job-title, .job-title strong { display: block; font-weight: 600; font-size: 1.05rem; color: var(--ink); text-decoration: none; }
+.job-card:hover .job-title, .job-card:hover .job-title strong { text-decoration: underline; text-underline-offset: 3px; }
+.job-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
+.pill { display: inline-block; font-size: .78rem; font-weight: 500; padding: .15rem .55rem; border-radius: 4px; background: #F1EEEF; color: var(--muted); }
+.pill-urgent { background: #FFF4E5; color: #8A4B12; }
+.pill-pay { background: #E9F5EE; color: #1E6B41; }
+.pill-match { background: var(--um-blush); color: var(--um-maroon); font-weight: 600; }
+
+/* Search with a resume: Benji's score bars and skill chips sit under the tags.
+   They are raised above the stretched link so clicking a chip edits skills
+   instead of opening the job. */
+.job-card .match-bars { margin-top: .6rem !important; }
+.job-card .match-bars, .job-card .skill-chip, .job-card [title] { position: relative; z-index: 2; }
+
+/* ---------- 9. Search page band ----------
+   White strip under the navbar holding the search bar, Filters and Sort by. */
+.search-band { background: #fff; border-bottom: 1px solid var(--line); padding: 1.25rem 0; }
+.filter-panel { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.5rem; }
+.filter-panel .form-label { font-size: .85rem; margin-bottom: .45rem; }
+.filter-actions { display: flex; gap: .5rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+
+/* ---------- 10. Loading indicator ----------
+   base.html adds .is-searching to <body> when a search form is sent.
+   (a) a thin maroon bar slides across the top; (b) a card with a spinning circle. */
+.search-progress, .search-toast { display: none; }
+body.is-searching .search-progress { display: block; }
+body.is-searching .search-toast { display: flex; }
+.search-progress { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 2000; overflow: hidden; }
+.search-progress::before { content: ""; position: absolute; inset: 0; width: 40%; background: var(--um-maroon); animation: slide-across 1s ease-in-out infinite; }
+@keyframes slide-across { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.search-toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); z-index: 2000; align-items: center; gap: .8rem;
+  min-width: 270px; padding: .8rem 1.1rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(31, 26, 28, .15); }
+.search-toast small { display: block; color: var(--muted); }
+.spinner-ring { flex: 0 0 auto; width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--um-maroon); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- 11. Scroll animations ----------
+   Items fade in and rise as they scroll into view. Pure CSS: animation-timeline: view()
+   ties the animation to scroll position. Browsers without it just show items normally.
+   Used on .reveal (home) and on the search result rows. */
+@keyframes rise-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@supports (animation-timeline: view()) {
+  .reveal, .page-search main .job-card {
+    animation: rise-in linear both;
+    animation-timeline: view();          /* must come after the "animation" shorthand */
+    animation-range: entry 0% entry 55%;
+  }
+}
+/* People who turn off motion in their system settings get no movement. */
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .page-search main .job-card, .spinner-ring, .search-progress::before { animation: none !important; }
+}
+/* ---------- 12. Every other page: same banner + cards as the home page ----------
+   Each page puts its title in a .page-banner (the home banner's maroon, a bit
+   shorter) and its content in white .card panels, like the home page. */
+.page-banner { background: var(--um-maroon); color: #fff; padding: 2.25rem 0 2.25rem; }
+.page-banner h1 { margin-bottom: .25rem; }
+.banner-back { display: inline-flex; align-items: center; gap: .3rem; margin-bottom: .75rem; color: rgba(255, 255, 255, .78); font-size: .9rem; text-decoration: none; }
+.banner-back:hover { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+/* Tags on the maroon banner */
+.page-banner .pill { background: rgba(255, 255, 255, .14); color: #fff; }
+.page-banner .pill-urgent { background: #FFE2B8; color: #6B3A0C; }
+/* Buttons on the maroon banner: white for the main action, white outline for the rest */
+.page-banner .btn-light { --bs-btn-color: var(--um-maroon); --bs-btn-hover-color: var(--um-maroon-deep); --bs-btn-hover-bg: var(--um-blush); --bs-btn-hover-border-color: var(--um-blush); }
+.page-banner .btn-outline-light { --bs-btn-hover-color: var(--um-maroon); }
+
+/* Search page: its band is maroon too, like the home banner; the Filters and
+   Sort by buttons on it turn white so they show up. */
+.search-band { background: var(--um-maroon); border-bottom: 0; padding: 2rem 0 1.75rem; }
+.search-band .search-bar { border-color: transparent; }
+.search-toolbar .btn-outline-primary { --bs-btn-color: #fff; --bs-btn-border-color: rgba(255, 255, 255, .7); --bs-btn-hover-color: var(--um-maroon); --bs-btn-hover-bg: #fff; --bs-btn-hover-border-color: #fff; --bs-btn-active-color: var(--um-maroon); --bs-btn-active-bg: #fff; }
+.search-toolbar .btn-outline-primary .badge { background: #fff !important; color: var(--um-maroon) !important; }
+
+/* Bookmark (quick save) button on the right of a job card - templates/jobfinder/_save_button.html.
+   Empty bookmark = not saved; filled maroon = saved. Sits above the card's link so it can be clicked. */
+.save-form { margin: 0; }
+.save-btn, .save-form { position: relative; z-index: 2; flex: 0 0 auto; }
+.save-btn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+  background: #fff; color: var(--muted); font-size: 1.1rem; text-decoration: none; transition: background-color .15s, color .15s, border-color .15s; }
+.save-btn:hover { color: var(--um-maroon); border-color: var(--um-maroon); background: var(--um-blush); }
+.save-btn.is-saved { color: var(--um-maroon); border-color: var(--um-blush); background: var(--um-blush); }
+.save-btn.is-saved:hover { color: var(--um-maroon-deep); border-color: var(--um-maroon); }
+
+/* Dropdown menus: Sort by, and every form <select> (static/js/select-menus.js).
+   Same look as the account menu; the current choice is maroon. */
+#sort-menu, .select-menu-list { min-width: 12rem; padding: .35rem; }
+#sort-menu .dropdown-item, .select-menu-list .dropdown-item { border-radius: 6px; padding: .45rem .75rem; font-size: .92rem; }
+#sort-menu .dropdown-item:hover:not(.active), .select-menu-list .dropdown-item:hover:not(.active) { background: var(--um-blush); color: var(--um-maroon-deep); }
+.select-menu-list { width: 100%; max-height: 18rem; overflow-y: auto; }
+
+/* The button that replaces a <select>: looks like a text box with a chevron */
+.select-menu { position: relative; }
+.select-menu-button {
+  display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%;
+  padding: .45rem .8rem; background: #fff; color: var(--ink); text-align: left; font: inherit;
+  border: 1px solid var(--line); border-radius: 8px; transition: border-color .15s, box-shadow .15s;
+}
+.select-menu-button::after { content: "\F282"; font-family: "bootstrap-icons"; font-size: .75rem; color: var(--muted); transition: transform .15s; }  /* chevron-down */
+.select-menu-button[aria-expanded="true"]::after { transform: rotate(180deg); }
+.select-menu-button:hover { border-color: #D3C6CB; }
+.select-menu-button:focus-visible, .select-menu-button[aria-expanded="true"] { outline: 0; border-color: var(--um-maroon); box-shadow: 0 0 0 3px rgba(112, 25, 61, .15); }
+.select-menu-sm { padding: .3rem .7rem; font-size: .9rem; }
+/* The real <select> stays in the form (it is what gets sent) but is hidden */
+.select-menu-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+
+/* Card headings and label/value rows inside cards */
+.card-body > h2:first-child, .card-title { font-size: 1.05rem; font-weight: 600; margin-bottom: .75rem; }
+.info-list { display: grid; grid-template-columns: minmax(110px, 38%) 1fr; gap: .55rem 1rem; margin: 0; }
+.info-list dt { font-weight: 500; color: var(--muted); }
+.info-list dd { margin: 0; }
+
+/* Rows in a card list (resumes, company sites): hairline-separated, like the home cards */
+.row-list { display: grid; gap: .6rem; padding: 0; margin: 0; list-style: none; }
+
+/* Saved Jobs rows: a job card with buttons on the right */
+.job-actions { display: flex; flex-wrap: wrap; gap: .4rem; position: relative; z-index: 2; }
+
+/* Search: "Why 61% match" opens the score bars and skill chips (folded by default) */
+.match-details { margin-top: .5rem; position: relative; z-index: 2; }
+.match-details > summary { display: inline-flex; align-items: center; gap: .3rem; cursor: pointer; list-style: none; color: var(--um-maroon); font-size: .85rem; font-weight: 600; }
+.match-details > summary::-webkit-details-marker { display: none; }
+.match-details > summary::after { content: "\F282"; font-family: "bootstrap-icons"; font-size: .7rem; transition: transform .15s; }  /* chevron-down */
+.match-details[open] > summary::after { transform: rotate(180deg); }
+.match-details > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Forms on their own page (log in, sign up, edit, upload) */
+.form-card { max-width: 560px; }
+.form-card p { margin-bottom: 1rem; }
+.form-card input:not([type=checkbox]):not([type=radio]), .form-card select, .form-card textarea { display: block; width: 100%; }
+/* ---------- 13. Sign up form (templates/registration/signup.html) ----------
+   Fields are drawn by templates/includes/form_field.html. */
+.signup-card { max-width: 720px; }
+.required-mark { color: var(--bs-danger); font-weight: 700; margin-left: .15rem; }
+.required-note { font-size: .85rem; color: var(--muted); margin-bottom: 1.25rem; }
+/* Each group of fields ("About you", "Your account") is separated by a hairline */
+.form-section { margin-bottom: 1.5rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+.form-section legend { font-size: 1rem; font-weight: 600; margin-bottom: .75rem; }
+.form-field .form-label { display: block; margin-bottom: .35rem; }
+.form-field input { display: block; width: 100%; }
+.form-field .form-text { font-size: .8rem; margin-top: .35rem; }
+.form-field .form-text ul { margin: .25rem 0 0; padding-left: 1.1rem; }
+/* A field with an error: red border and a red message under it */
+.has-error input, .has-error .form-control { border-color: var(--bs-danger); }
+.has-error input:focus { box-shadow: 0 0 0 3px rgba(220, 53, 69, .15); }
+.field-error { display: flex; align-items: flex-start; gap: .35rem; margin-top: .35rem; font-size: .85rem; color: var(--bs-danger); }
+/* ---------- 14. Phones (screens under 576px wide) ----------
+   Everything above already stacks on its own (Bootstrap's grid); these fix the
+   parts that would otherwise be too wide or too cramped on a phone. */
+@media (max-width: 575.98px) {
+  /* Navbar: icons only (the words stay for screen readers), and a smaller logo */
+  .nav-item-x { min-width: 44px; padding: .5rem .55rem; font-size: 0; gap: 0; }
+  .nav-item-x i { font-size: 1.3rem; }
+  .nav-item-x > span { display: none; }               /* the username next to the account icon */
+  .brand-jh { display: none; }
+  .brand svg { width: 32px; height: 32px; }
+
+  /* Banners: a little less padding */
+  .hero-banner, .page-banner { padding: 1.5rem 0 1.75rem; }
+  .search-band { padding: 1.25rem 0 1.5rem; }
+
+  /* Search bar: job title, location and the button each get their own row */
+  .search-field { flex-basis: 100%; }
+  .search-field + .search-field { border-left: 0; border-top: 1px solid var(--line); }
+  .search-bar > .btn { flex: 1 1 100%; }
+
+  /* Job cards: tighter, and any buttons (Saved Jobs, My Information) drop under the text */
+  .job-card { flex-wrap: wrap; gap: .75rem; padding: .85rem; }
+  .job-body { flex: 1 1 0; }
+  .job-actions { flex-basis: 100%; padding-left: calc(44px + .75rem); }   /* lines up with the text */
+
+  /* Filter panel and forms */
+  .filter-panel { padding: 1rem; }
+  .info-list { grid-template-columns: 1fr; gap: .1rem; }
+  .info-list dd { margin-bottom: .5rem; }
+}
+/* ---------- 15. Running as an installed app (its own window, no address bar) ----------
+   templates/manifest.webmanifest asks for "window-controls-overlay", falling back to
+   "standalone". These rules only apply when the site is opened as the installed app. */
+
+/* The "Install app" button only shows in a normal browser tab, when the browser offers it */
+.install-app[hidden] { display: none; }
+@media (display-mode: standalone), (display-mode: window-controls-overlay) {
+  .install-app { display: none; }
+  /* App feel: no text-selection highlight on the navbar, no pull-to-refresh bounce */
+  .site-nav { user-select: none; }
+  html, body { overscroll-behavior-y: none; }
+}
+
+/* Window Controls Overlay (Edge/Chrome on desktop): the browser's grey title bar is gone and
+   the window's minimize / maximize / close buttons float over the top of the page.
+   Instead of moving the navbar out of their way, a thin maroon title strip (.app-titlebar
+   in base.html) sits above it, exactly as tall as those buttons. The navbar stays where it
+   always is, just below the strip, and the two read as one maroon header.
+   env(titlebar-area-height) = the height of the window buttons (about 33px on Windows). */
+.app-titlebar { display: none; }
+@media (display-mode: window-controls-overlay) {
+  .app-titlebar {
+    display: flex; align-items: center; gap: .5rem;
+    position: sticky; top: 0; z-index: 1031;
+    height: env(titlebar-area-height, 33px);
+    padding-left: calc(env(titlebar-area-x, 0px) + 14px);
+    background: var(--um-maroon); color: rgba(255, 255, 255, .8);
+    font-size: .78rem; letter-spacing: .02em;
+    -webkit-app-region: drag; app-region: drag;   /* drag the window by the strip */
+    user-select: none;
+  }
+  .app-titlebar img { width: 16px; height: 16px; border-radius: 4px; }
+  /* The navbar sticks just below the strip instead of at the very top */
+  .site-nav { top: env(titlebar-area-height, 33px); }
+}
+/* ===================== end of Thomas's section ===================== */
 
 /* Resume match score (search results), like the prototype's score ring. */
 .match-score {
