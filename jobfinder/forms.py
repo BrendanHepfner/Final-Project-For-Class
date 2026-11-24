@@ -81,13 +81,16 @@ class JobSearchForm(forms.Form):
     resume = forms.ChoiceField(required=False, label="Match against")
 
     MATCH_SORT = ("match", "Best match")
+    # "Match against: None" - show the plain results (no scores), as if no resume were uploaded.
+    NO_RESUME = "none"
 
     def __init__(self, *args, resumes=(), title_options=(), location_options=(), **kwargs):
         super().__init__(*args, **kwargs)
         self.title_options = title_options
         self.location_options = location_options
         self.has_resume = bool(resumes)
-        self.fields["resume"].choices = [(str(r.pk), r.name) for r in resumes]
+        # The first resume (the primary) is the default; "None" goes last.
+        self.fields["resume"].choices = [(str(r.pk), r.name) for r in resumes] + [(self.NO_RESUME, "None")]
         if resumes:
             self.fields["sort"].choices = [self.MATCH_SORT, *self.fields["sort"].choices]
             self.fields["sort"].initial = "match"
@@ -96,15 +99,20 @@ class JobSearchForm(forms.Form):
     def filter_count(self):
         """How many filters are active: the Filters button badge, and whether the panel starts open.
 
-        A sort other than the default counts too. The default is "Best match" when the
-        user has a resume, else "Newest".
+        Matching against "None" counts, and so does a sort other than the default. The
+        default is "Best match" when a resume is being matched against, else "Newest".
         """
         cleaned = self.cleaned_data if self.is_bound and self.is_valid() else {}
         count = sum(
             1 for key in ("job_type", "level", "arrangement", "posted", "closing") if cleaned.get(key)
         )
-        default_sort = self.MATCH_SORT[0] if self.has_resume else "newest"
-        if cleaned.get("sort") not in (None, "", default_sort):
+        matching = self.has_resume and cleaned.get("resume") != self.NO_RESUME
+        if self.has_resume and not matching:
+            count += 1
+        sort = cleaned.get("sort")
+        if sort == self.MATCH_SORT[0] and not matching:
+            sort = "newest"  # the view does the same: no resume, nothing to match against
+        if sort not in (None, "", self.MATCH_SORT[0] if matching else "newest"):
             count += 1
         return count
 
