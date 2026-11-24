@@ -1,3 +1,13 @@
+<Sprint 3>
+
+Ben: Work on speeding up the job scrapers, and other aspects of the website. Find a way for it to scrape incrementally to keep times down. Add industry to the filter. Look into make the pages more responsive even if the data has not loaded in yet.
+
+Brendan: Re-organize the folder structure without messing up any of our current code. Try to keep like items together and remove unneeded items. Double check that nothing needs a file or folder before you delete it. Fix the autofill for job title on the search jobs page.
+
+Jace: Find a lot more companies so that the scraper finds more jobs from these companies. Add these to the json list of companies. Talk to Ben, he knows more about it. Also, look into some accessibility features that we will need.
+
+
+
 <Sprint 2>
 Sprint suggested jobs:
 
