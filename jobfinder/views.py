@@ -108,13 +108,6 @@ def search_jobs(request):
         order = ("-title_match", *order)
     jobs = jobs.order_by(*order)
 
-    # How many filters are active, shown on the Filters button.
-    filter_count = sum(
-        1 for key in ("job_type", "level", "arrangement", "posted", "closing") if cleaned.get(key)
-    )
-    if sort != default_sort:
-        filter_count += 1
-
     # Autofill lists come only from postings still open in the database.
     # Remote is its own filter, so locations that mention it are never suggested.
     open_jobs = active.filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today))
@@ -164,7 +157,6 @@ def search_jobs(request):
             "page_obj": page_obj,
             "title_options": title_options,
             "location_options": location_options,
-            "filter_count": filter_count,
             "refreshing": refreshing,
             "resume": resume,
         },
