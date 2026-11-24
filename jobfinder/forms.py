@@ -69,6 +69,7 @@ class JobSearchForm(forms.Form):
         initial="newest",
         choices=[
             ("newest", "Newest"),
+            ("salary", "Highest salary"),
             ("expiring", "Expiring soon"),
             ("title", "A-Z"),
             ("company", "Company A-Z"),

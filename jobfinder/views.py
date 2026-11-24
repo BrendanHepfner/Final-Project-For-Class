@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Case, F, IntegerField, Q, When
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -26,6 +27,12 @@ SORT_ORDERS = {
     "title": ("title",),
     "company": ("company", "title"),
     "rating": (F("employer__rating").desc(nulls_last=True), F("date_posted").desc(nulls_last=True)),
+    # Highest pay first, by the top of the range (or the only figure listed).
+    # Postings with no salary go last.
+    "salary": (
+        Coalesce("salary_max", "salary_min").desc(nulls_last=True),
+        F("date_posted").desc(nulls_last=True),
+    ),
 }
 
 

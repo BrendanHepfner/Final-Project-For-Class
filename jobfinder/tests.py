@@ -189,6 +189,24 @@ class SearchViewTests(TestCase):
         self.assertEqual(self.client.get(url, {"page": 999}).context["page_obj"].number, 3)
         self.assertEqual(self.client.get(url, {"page": "abc"}).context["page_obj"].number, 1)
 
+    def test_salary_sort(self):
+        """Highest pay first, by the top of the range or the only figure; no salary goes last."""
+        save_jobs([job(n) for n in range(1, 5)])
+        pay = {  # external_id number -> (salary_min, salary_max)
+            1: (None, None),        # no salary listed
+            2: (60000, 80000),      # sorts as 80k
+            3: (90000, None),       # only a minimum: sorts as 90k
+            4: (50000, 120000),     # sorts as 120k
+        }
+        for n, (low, high) in pay.items():
+            JobPosting.objects.filter(external_id=f"greenhouse:acme:{n}").update(
+                salary_min=low, salary_max=high
+            )
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"sort": "salary"})
+        titles = [j.title for j in r.context["page_obj"]]
+        self.assertEqual(titles, [f"Software Engineer {n}" for n in (4, 3, 2, 1)])
+        self.assertContains(r, "Highest salary")
+
     def test_background_refresh_starts_when_stale(self):
         CompanyBoard.objects.create(name="Acme", ats="greenhouse", slug="acme")
         with override_settings(JOB_FETCH={**NO_FETCH, "AUTO_REFRESH": True}), \
