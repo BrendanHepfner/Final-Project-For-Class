@@ -5,10 +5,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap">
+  {# Libraries live in static/vendor/ (not on a CDN), so pages load fast and work offline. #}
+  <link rel="preload" href="{% static 'vendor/source-sans-3-v20/latin.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap-5.3.3/bootstrap.min.css' %}">
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons-1.11.3/bootstrap-icons.min.css' %}">
+  <link rel="stylesheet" href="{% static 'vendor/source-sans-3-v20/source-sans-3.css' %}">
   <title>{% block title %}UM Job Helper{% endblock %}</title>
   {# The logo as the browser tab icon, and the maroon browser bar color on phones. #}
   <meta name="theme-color" content="#70193D">
@@ -83,7 +84,7 @@
     {% block content %}{% endblock %}
   </main>
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{% static 'vendor/bootstrap-5.3.3/bootstrap.bundle.min.js' %}"></script>
   {% block scripts %}{% endblock %}
   <script>
     document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea").forEach(el => el.classList.add("form-control"));

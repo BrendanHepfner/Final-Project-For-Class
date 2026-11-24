@@ -25,6 +25,7 @@ import traceback
 from pathlib import Path
 
 APP_NAME = "UM Job Helper"
+PORT = 47821           # see listening_socket()
 MAROON = "#70193D"     # the logo's maroon: title bar, navbar and banners all use it
 FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(os.environ.get("UMJOBHELPER_APP_DIR") or (Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent))
@@ -149,6 +150,26 @@ def logo_file():
     return base / "static" / "icons" / "app.ico"
 
 
+def listening_socket():
+    """A socket on PORT, or on any free port if something else on this PC is using it.
+
+    The same port every run keeps the same address, so the window's saved copies of the CSS,
+    JavaScript and fonts are still good the next time the program opens.
+    """
+    import socket
+    for port in (PORT, 0):                                  # 0 = the system picks a free port
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            if os.name == "nt":                             # never share a port with another program
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            sock.bind(("127.0.0.1", port))
+            return sock
+        except OSError:
+            sock.close()
+            if port == 0:
+                raise
+
+
 def start_server():
     """Set up the database and start the web server. Returns the address to open."""
     global _server
@@ -160,8 +181,7 @@ def start_server():
 
     django.setup()
     call_command("migrate", interactive=False, verbosity=0)     # creates db.sqlite3 on first run
-    # port=0: the system picks a free port, so it never clashes with anything else on this PC.
-    _server = create_server(get_wsgi_application(), host="127.0.0.1", port=0, threads=8)
+    _server = create_server(get_wsgi_application(), sockets=[listening_socket()], threads=8)
     threading.Thread(target=_server.run, name="web-server", daemon=True).start()
     return f"http://127.0.0.1:{_server.effective_port}/"
 

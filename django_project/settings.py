@@ -82,7 +82,19 @@ DATABASES = {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
         # The job fetcher writes from a background thread; wait for locks instead of failing.
-        "OPTIONS": {"timeout": 20},
+        "OPTIONS": {
+            "timeout": 20,
+            # Run on every new connection. SQLite's defaults (a 2 MB cache, no memory mapping)
+            # are slow for a database this size:
+            #   mmap_size   read the file through the operating system's cache (up to 1 GB)
+            #   cache_size  up to 32 MB of pages per connection (negative = KB)
+            #   temp_store  sort in memory instead of in temporary files
+            "init_command": (
+                "PRAGMA mmap_size=1073741824;"
+                "PRAGMA cache_size=-32000;"
+                "PRAGMA temp_store=MEMORY"
+            ),
+        },
     }
 }
 
