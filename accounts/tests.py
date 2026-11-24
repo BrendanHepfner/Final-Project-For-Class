@@ -41,6 +41,9 @@ class SignUpPageTests(TestCase):
             reverse("signup"),
             {
                 "username": "griz",
+                "first_name": "Griz",
+                "last_name": "Bear",
+                "date_of_birth": "2000-01-01",
                 "email": "griz@umontana.edu",
                 "password1": "Testpass-1234",
                 "password2": "Testpass-1234",
