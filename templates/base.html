@@ -10,14 +10,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&display=swap">
   <title>{% block title %}UM Job Helper{% endblock %}</title>
-  {# Installable app: opens in its own window with no address bar (templates/manifest.webmanifest). #}
-  <link rel="manifest" href="{% url 'jobfinder:manifest' %}">
+  {# The logo as the browser tab icon, and the maroon browser bar color on phones. #}
   <meta name="theme-color" content="#70193D">
-  <meta name="application-name" content="UM Job Helper">
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'icons/favicon-32.png' %}">
   <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon.png' %}">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Job Helper">
   <link rel="stylesheet" href="{% static 'css/style.css' %}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -26,11 +22,6 @@
   <div class="search-toast" role="status" aria-live="polite">
     <div class="spinner-ring" aria-hidden="true"></div>
     <div><strong>Searching job boards…</strong><small>Checking company postings for you</small></div>
-  </div>
-
-  {# Title strip: only shows in the installed app's window (style.css section 15). #}
-  <div class="app-titlebar" aria-hidden="true">
-    <img src="{% static 'icons/favicon-32.png' %}" alt=""><span>UM Job Helper</span>
   </div>
 
   <header class="site-nav sticky-top">
@@ -48,8 +39,6 @@
 
       {% with page=request.resolver_match.url_name %}
       <nav class="d-flex align-items-center" aria-label="Main">
-        {# Shown only when the browser offers to install the app (script at the bottom). #}
-        <button class="nav-item-x install-app" type="button" id="install-app" hidden><i class="bi bi-window-plus"></i>Install app</button>
         <a class="nav-item-x {% if page == 'home' %}active{% endif %}" href="{% url 'jobfinder:home' %}"><i class="bi bi-house-door"></i>Home</a>
         <a class="nav-item-x {% if page == 'search_jobs' or page == 'job_detail' %}active{% endif %}" href="{% url 'jobfinder:search_jobs' %}"><i class="bi bi-search"></i>Search jobs</a>
         {% if user.is_authenticated %}
@@ -107,26 +96,6 @@
       form.addEventListener("submit", () => document.body.classList.add("is-searching")));
     window.addEventListener("pageshow", () => document.body.classList.remove("is-searching"));
 
-    // "Install app": Chrome and Edge fire beforeinstallprompt when the site can be installed.
-    // Keep that event, show the button, and open the browser's install dialog when it is clicked.
-    // Once installed the app opens in its own window (see manifest.webmanifest).
-    (function () {
-      const button = document.getElementById("install-app");
-      let installEvent = null;
-      window.addEventListener("beforeinstallprompt", (event) => {
-        event.preventDefault();
-        installEvent = event;
-        button.hidden = false;
-      });
-      button.addEventListener("click", async () => {
-        if (!installEvent) return;
-        installEvent.prompt();
-        await installEvent.userChoice;
-        installEvent = null;
-        button.hidden = true;
-      });
-      window.addEventListener("appinstalled", () => { button.hidden = true; });
-    })();
   </script>
   {# Styled dropdowns for every <select> (runs after the line above that adds .form-select). #}
   <script src="{% static 'js/select-menus.js' %}"></script>

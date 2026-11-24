@@ -15,13 +15,6 @@ from .forms import ApplicationForm, CompanySiteForm, JobSearchForm
 from .models import Application, JobPosting, UserCompanySite
 
 
-def web_app_manifest(request):
-    """/manifest.webmanifest - tells the browser this site can be installed as an app
-    that opens in its own window (name, icons, colors, "display": "standalone").
-    See templates/manifest.webmanifest and the <link rel="manifest"> in base.html."""
-    return render(request, "manifest.webmanifest", content_type="application/manifest+json")
-
-
 HOME_JOB_COUNT = 5
 
 
