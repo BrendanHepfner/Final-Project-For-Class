@@ -9,6 +9,7 @@ import random
 import re
 import shutil
 import tempfile
+from pathlib import Path
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -18,7 +19,8 @@ from django.urls import reverse
 
 from jobfinder import matching
 from jobfinder.matching import score as score_mod
-from jobfinder.matching.text import SKILL_LIST, TfIdf, encode_terms, find_skills, stems
+from jobfinder.matching.index import MatchIndex, get_index
+from jobfinder.matching.text import SKILL_LIST, TfIdf, encode_terms, find_skills, phrase_in, stems
 from jobfinder.models import JobPosting
 
 from . import parsing, services
@@ -64,11 +66,23 @@ def proto_find_skills(text):
             if re.search(r"(?<![a-z0-9+#])" + re.escape(sk) + r"(?![a-z0-9+#])", low)]
 
 
+def proto_title_match(title, phrases):
+    t_low = (title or "").lower()
+    t_stems = set(stems(title))
+    best = 0.0
+    for ph in phrases:
+        for variant in [ph] + score_mod.TITLE_SYNONYMS.get(ph.lower(), []):
+            if phrase_in(variant, t_stems, t_low) >= 1.0:
+                verbatim = re.search(r"(?<![a-z0-9])" + re.escape(variant.lower()) + r"(?![a-z0-9])", t_low)
+                best = max(best, 1.0 if verbatim else 0.85)
+    return best
+
+
 def proto_scores(jobs, profile, raw_text, query, entry_level=False):
     """The prototype's _score + score combination, verbatim except for data access."""
     phrases = [query] if query else []
     for j in jobs:
-        j["_title"] = score_mod.title_match(j["title"], phrases)
+        j["_title"] = proto_title_match(j["title"], phrases)
         j["keyword_score"] = round(100 * j["_title"], 1)
     mids = sorted(((j.get("salary_min") or j["salary_max"]) + (j.get("salary_max") or j["salary_min"])) / 2
                   for j in jobs if j.get("salary_max") or j.get("salary_min"))
@@ -169,7 +183,13 @@ class TextTests(TestCase):
         tf = TfIdf(docs + [rdoc])
         rvec = tf.vec(rdoc)
         expected = [tf.cosine(rvec, tf.vec(d)) for d in docs]
-        got = score_mod.tfidf_cosines([encode_terms(d, 500) for d in docs], encode_terms(rdoc, 500))
+        JobPosting.objects.bulk_create(
+            JobPosting(title=f"t{i}", company="c", apply_url="https://x.com", external_id=f"t:{i}", skills=[],
+                       match_terms=encode_terms(d, 500)) for i, d in enumerate(docs))
+        got, extra = MatchIndex.build().cosines(encode_terms(rdoc, 500), [encode_terms(d, 500) for d in docs])
+        self.assertEqual(len(got), len(expected))
+        for e, g in zip(expected, extra):
+            self.assertAlmostEqual(e, g, places=10)
         for e, g in zip(expected, got):
             self.assertAlmostEqual(e, g, places=10)
 
@@ -283,6 +303,67 @@ class PairingScoreTests(MediaTestCase):
         self.assertIsNone(JobPosting.objects.get().skills)
         matching.fill_match_features()
         self.assertEqual(JobPosting.objects.get().skills, ["docker", "rust"])
+
+    def test_index_follows_changes(self):
+        resume = self.upload()
+        job = posting(1, salary_min=None, salary_max=None)
+        matching.fill_match_features()
+        self.assertFalse(matching.score_results([job.pk], resume)[job.pk]["has_pay"])
+        first = get_index()
+        self.assertIs(get_index(), first)  # nothing changed, so nothing is rebuilt
+        job.salary_min = 90000
+        job.save()  # as admin does
+        self.assertTrue(matching.score_results([job.pk], resume)[job.pk]["has_pay"])
+
+    def test_posting_missing_from_the_index_scores_the_same(self):
+        """A posting saved after the index was built is scored from its row."""
+        resume = self.upload()
+        jobs = [posting(n) for n in range(20)]
+        matching.fill_match_features()
+        ids = [j.pk for j in jobs]
+        before = dict(matching.score_results(ids, resume, "software intern"))
+        new = posting(50)
+        matching.fill_match_features()
+        index = get_index()
+        JobPosting.objects.filter(pk=new.pk).update(is_active=False)
+        matching.index.mark_changed()
+        matching.index.refresh_index()  # without `new`
+        self.assertFalse(get_index().locate([new.pk])[1][0])
+        fits = matching.score_results([*ids, new.pk], resume, "software intern")
+        self.assertEqual(set(fits), {*ids, new.pk})
+        cos_in, _ = index.cosines(resume.match_terms)
+        new.refresh_from_db()
+        _, cos_out = get_index().cosines(resume.match_terms, [bytes(new.match_terms)])
+        # Word rarity is measured without it, so the numbers are close but not equal.
+        self.assertAlmostEqual(cos_in[index.locate([new.pk])[0][0]], cos_out[0], delta=0.05)
+        # An indexed posting scored as if it were missing gets exactly the same similarity.
+        current = get_index()
+        job = JobPosting.objects.get(pk=ids[3])
+        cos_in, cos_out = current.cosines(resume.match_terms, [bytes(job.match_terms)])
+        self.assertAlmostEqual(cos_in[current.locate([job.pk])[0][0]], cos_out[0], places=12)
+        self.assertEqual(set(before), set(ids))
+
+    def test_index_file_round_trip(self):
+        import numpy as np
+
+        resume = self.upload()
+        jobs = [posting(n, clearance="Secret clearance") for n in range(10)]
+        matching.fill_match_features()
+        index = get_index()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "match_index.npz"
+            self.assertIsNone(MatchIndex.load(path))
+            index.save(path)
+            loaded = MatchIndex.load(path)
+            path.write_bytes(path.read_bytes()[:500])
+            with self.assertLogs("jobfinder.matching", "WARNING"):
+                self.assertIsNone(MatchIndex.load(path))
+        self.assertEqual((loaded.database, loaded.token), (index.database, index.token))
+        self.assertEqual(loaded.columns.clearances.tolist(), ["Secret clearance"] * len(jobs))
+        np.testing.assert_array_equal(loaded.cosines(resume.match_terms)[0], index.cosines(resume.match_terms)[0])
+
+    def test_no_postings(self):
+        self.assertEqual(dict(matching.score_results([], self.upload(), "intern")), {})
 
     def test_search_page_sorts_by_match(self):
         self.upload()

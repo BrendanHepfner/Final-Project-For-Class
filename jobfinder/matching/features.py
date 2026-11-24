@@ -11,6 +11,7 @@ import logging
 from django.db import transaction
 
 from ..models import JobPosting
+from .index import mark_changed
 from .text import encode_terms, find_skills, stems
 
 log = logging.getLogger("jobfinder.matching")
@@ -55,4 +56,5 @@ def fill_match_features(queryset=None, report=None):
             JobPosting.objects.bulk_update(batch, ["skills", "match_terms"], batch_size=250)
         if len(cache) > 500_000:
             cache.clear()
+    mark_changed()
     return len(pks)
