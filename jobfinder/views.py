@@ -28,8 +28,7 @@ def home(request):
     score the search page shows); without one, the newest open postings.
     """
     today = timezone.localdate()
-    # Same postings and order as an empty search, so the match scores computed
-    # here are the ones the search page reuses from the cache (and vice versa).
+    # Same postings and order as an empty search, so the match scores are the same too.
     open_jobs = (
         JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True)
         .filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today))
@@ -41,11 +40,11 @@ def home(request):
     if resume:
         ids = list(open_jobs.values_list("pk", flat=True))
         fits = matching.score_results(ids, resume) if ids else {}
-        best = sorted(ids, key=lambda pk: -fits[pk]["score"])[:HOME_JOB_COUNT]  # ties stay newest-first
+        best = sorted(ids, key=lambda pk: -fits.score(pk))[:HOME_JOB_COUNT]  # ties stay newest-first
         found = JobPosting.objects.in_bulk(best)
         jobs = [found[pk] for pk in best if pk in found]
         for job in jobs:
-            job.fit = fits[job.pk]
+            job.fit = fits.get(job.pk)
     else:
         jobs = list(open_jobs[:HOME_JOB_COUNT])
 
@@ -219,7 +218,7 @@ def search_jobs(request):
     ids = list(jobs.values_list("pk", flat=True))
 
     # Pairing score of every result against the resume (jobfinder/matching/, same formula as
-    # the prototype). Cached, so paging through results doesn't recompute it.
+    # the prototype). Fast (an in-memory index), so every page computes it again.
     fits = {}
     if resume and ids:
         levels = set(cleaned.get("level") or [])
@@ -227,7 +226,7 @@ def search_jobs(request):
             ids, resume, q or "", entry_level=bool(levels) and levels <= {"intern", "entry"},
         )
         if sort == "match":
-            ids.sort(key=lambda pk: -fits[pk]["score"])  # stable: ties keep the newest-first order
+            ids.sort(key=lambda pk: -fits.score(pk))  # stable: ties keep the newest-first order
     page_obj = Paginator(ids, PAGE_SIZE).get_page(request.GET.get("page"))
     found = JobPosting.objects.select_related("employer").in_bulk(list(page_obj.object_list))
     page_obj.object_list = [found[pk] for pk in page_obj.object_list if pk in found]

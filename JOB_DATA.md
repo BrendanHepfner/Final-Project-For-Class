@@ -532,8 +532,18 @@ salary     = pay percentile among the results that list pay (35 if not listed)
 ```
 
 The similarity is relative to the other results, like the prototype, so the same posting can
-score differently in different searches. `documents/tests.py` checks the numbers against a
-copy of the prototype's code.
+score differently in different searches. Word rarity (the IDF) is measured over every open
+posting. The prototype measured it over the results only, so in a filtered search scores can
+differ from it, usually by a point or two. `documents/tests.py` checks the numbers
+against a copy of the prototype's code.
+
+### The match index (`jobfinder/matching/index.py`)
+
+Scoring reads an in-memory index of every open posting instead of the database. It is saved as
+`match_index.npz` next to the database (git-ignored, safe to delete: it is rebuilt). Refreshes
+and admin edits mark it out of date (`MatchIndexState`); then a background thread rebuilds it
+while searches use the old one. If you change postings with `.update()` or `bulk_update()`,
+call `matching.index.mark_changed()` afterward.
 
 ### Clicking skills to fix them
 
@@ -552,9 +562,7 @@ back the resume's full skill list, so every chip on the page updates at once
   "Parse again" starts over and clears them.
 - In code: `documents.services.set_skill(resume, "rust", have=True)`.
 
-Search sorts by **Best match** by default once the user has a resume. Scores for a search
-are cached for 10 minutes, so paging is instant; the first page of a 9k-result search takes
-about 1.5 s more than without a resume.
+Search sorts by **Best match** by default once the user has a resume.
 
 ### Using it in code
 
@@ -567,7 +575,7 @@ resume = primary_resume(request.user)            # None if they haven't uploaded
 ids = list(JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True,
                                      title__icontains="intern").values_list("pk", flat=True))
 fits = matching.score_results(ids, resume, query="intern")
-best = sorted(ids, key=lambda pk: -fits[pk]["score"])[:10]
+best = sorted(ids, key=lambda pk: -fits.score(pk))[:10]
 fits[best[0]]   # {"score", "resume_score", "keyword_score", "salary_score",
                 #  "skills_matched", "skills_missing", "flags"}
 

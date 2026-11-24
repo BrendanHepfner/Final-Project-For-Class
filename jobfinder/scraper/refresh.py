@@ -23,6 +23,7 @@ from . import glassdoor, sources
 from .conf import resolve_keys, setting
 from .dedupe import mark_duplicates
 from ..matching.features import fill_match_features
+from ..matching.index import mark_changed, refresh_index
 from .store import save_jobs
 
 log = logging.getLogger("jobfinder.scraper")
@@ -192,6 +193,9 @@ def refresh_all(force=False, report=None):
     summary["duplicates"] = mark_duplicates()
     report(f"  {summary['duplicates']} duplicate postings hidden from search")
     summary["indexed"] = fill_match_features(report=report)
+    # Postings can also close, reopen, or stop being duplicates without their text changing.
+    mark_changed()
+    refresh_index()
     return summary
 
 

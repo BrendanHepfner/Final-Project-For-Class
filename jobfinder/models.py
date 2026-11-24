@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
@@ -306,6 +308,17 @@ class JobPosting(models.Model):
             style,
             date_format(self.expires_at, "M j"),
         )
+
+
+def random_token():
+    return uuid.uuid4().hex
+
+
+class MatchIndexState(models.Model):
+    """One row (pk 1) telling whether the saved match index is current (matching/index.py)."""
+
+    database = models.CharField(max_length=32, default=random_token)  # never changes
+    token = models.CharField(max_length=32, default=random_token)  # new whenever postings change
 
 
 class Application(models.Model):

@@ -1,6 +1,8 @@
 __pycache__/
 *.pyc
 db.sqlite3
+# Saved match index (jobfinder/matching/index.py). Rebuilt when missing.
+match_index.npz*
 .venv/
 # Uploaded resumes (personal data). Never commit.
 media/

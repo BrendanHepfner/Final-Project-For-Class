@@ -14,14 +14,18 @@ Same formula as the prototype (app/search.py, _score and run_search), 0-100:
 
 The weights are settings (JOB_FETCH, see conf.py).
 
-Unlike the prototype, the whole result set is scored at once using the stored term
-index (features.py), with numpy doing the TF-IDF math. The numbers are the same.
+Unlike the prototype, the whole result set is scored at once with numpy, from the match
+index (index.py). Word rarity (the IDF in TF-IDF) is measured over every open posting, not
+just the results, so a filtered search can differ slightly from the prototype. With no
+filters the numbers are the same.
 """
-import bisect
+import math
 import re
+from collections.abc import Mapping
 
 from ..scraper.conf import setting
-from .text import decode_terms, phrase_in, split_phrases, stems, text_length
+from .index import pack_skills, unpack_skills
+from .text import STOPWORDS, TOKEN_RE, split_phrases, stem, stems
 
 TITLE_SYNONYMS = {
     "intern": ["internship", "co-op", "coop"],
@@ -44,23 +48,31 @@ SKILL_IMPLIES = {
     "kubernetes": {"docker"}, "next.js": {"react", "javascript"}, "typescript": {"javascript"},
 }
 
-# What search needs from each result row (JobPosting values()).
-ROW_FIELDS = ("id", "title", "salary_min", "salary_max", "min_years_experience",
-              "experience_level", "clearance", "skills", "match_terms")
-
-
-def title_match(title, phrases):
-    t_low = (title or "").lower()
-    t_stems = set(stems(title))
-    best = 0.0
-    for ph in phrases:
-        for variant in [ph] + TITLE_SYNONYMS.get(ph.lower(), []):
-            s = phrase_in(variant, t_stems, t_low)
-            # Require every word of the phrase; verbatim phrases score a bit higher.
-            if s >= 1.0:
-                verbatim = re.search(r"(?<![a-z0-9])" + re.escape(variant.lower()) + r"(?![a-z0-9])", t_low)
-                best = max(best, 1.0 if verbatim else 0.85)
-    return best
+def title_matches(titles, phrases):
+    """How well each title matches the search phrases: 1.0 for a verbatim phrase, 0.85 when
+    every word of one is there, else 0."""
+    variants = []
+    for phrase in phrases:
+        for variant in [phrase] + TITLE_SYNONYMS.get(phrase.lower(), []):
+            low = variant.lower()
+            verbatim = re.compile(r"(?<![a-z0-9])" + re.escape(low) + r"(?![a-z0-9])")
+            words = [stem(t) for t in TOKEN_RE.findall(low) if t not in STOPWORDS]
+            variants.append((low, verbatim, words))
+    scores = []
+    for title in titles:
+        low = (title or "").lower()
+        best, title_stems = 0.0, None
+        for text, verbatim, words in variants:
+            # The "in" checks are fast and rule out nearly every title.
+            if text in low and verbatim.search(low):
+                best = 1.0
+                break
+            if words and not best and all(w in low for w in words):
+                title_stems = set(stems(title)) if title_stems is None else title_stems
+                if title_stems.issuperset(words):
+                    best = 0.85
+        scores.append(best)
+    return scores
 
 
 def resume_skills(resume):
@@ -73,109 +85,112 @@ def resume_skills(resume):
     return have - set((resume.profile or {}).get("skills_removed") or [])
 
 
-def tfidf_cosines(doc_blobs, resume_blob):
-    """Cosine similarity of each posting to the resume, TF-IDF over the postings + resume.
+class Fits(Mapping):
+    """{posting id: fit dict} for a result set.
 
-    Same math as text.TfIdf (the prototype): idf = ln((1+n)/(1+df)) + 1,
-    tf = 1 + ln(count), vectors L2-normalized. Vectorized with numpy.
+    The scores are computed for every posting at once. The details of a posting (its
+    skills, flags...) are only worked out when that posting is looked up, since a page
+    shows 25 of them.
     """
+
+    def __init__(self, columns, have, entry_level, resume, keyword, salary, total):
+        self.columns, self.have, self.entry_level = columns, have, entry_level
+        self.resume, self.keyword, self.salary, self.total = resume, keyword, salary, total
+        self._totals = total.tolist()
+        self._rows = {pk: i for i, pk in enumerate(columns.ids.tolist())}
+
+    def __len__(self):
+        return len(self._rows)
+
+    def __iter__(self):
+        return iter(self._rows)
+
+    def __contains__(self, pk):
+        return pk in self._rows
+
+    def score(self, pk):
+        """Just the overall score (no details), for sorting. -1 if the posting is gone."""
+        row = self._rows.get(pk)
+        return -1 if row is None else self._totals[row]
+
+    def __getitem__(self, pk):
+        i = self._rows[pk]
+        c = self.columns
+        wanted = unpack_skills(c.skills[i])
+        has_pay = not math.isnan(c.pay[i])
+        flags = []
+        if c.desc_length[i] == 0:
+            flags.append("details unavailable")
+        if self.entry_level and c.levels[i] == "mid" and math.isnan(c.min_years[i]):
+            flags.append("level unclear")
+        if not has_pay:
+            flags.append("salary not listed")
+        if c.clearances[i]:
+            flags.append(f"clearance: {c.clearances[i]}")
+        return {
+            "score": float(self.total[i]),
+            "resume_score": float(self.resume[i]),
+            "keyword_score": float(self.keyword[i]) if self.keyword is not None else None,
+            "salary_score": float(self.salary[i]),
+            "skills_matched": sorted(wanted & self.have),
+            "skills_missing": sorted(wanted - self.have)[:10],
+            "level": c.levels[i],
+            "flags": flags,
+            "clearance": c.clearances[i],
+            "has_pay": has_pay,
+        }
+
+
+def _rounded(values):
+    """round(v, 1) for every value."""
     import numpy as np
 
-    if not doc_blobs:
-        return []
-    decoded = [decode_terms(b) for b in doc_blobs]
-    r_hashes, r_counts, _ = decode_terms(resume_blob)
-    lengths = np.array([len(h) for h, _, _ in decoded])
-    hashes = np.concatenate([h for h, _, _ in decoded] + [r_hashes])
-    counts = np.concatenate([c for _, c, _ in decoded])
-    n_doc_terms = len(counts)
-    doc_index = np.repeat(np.arange(len(decoded)), lengths)
-
-    # Same as np.unique(hashes, return_inverse=True), ~6x faster (np.sort is SIMD; argsort isn't).
-    ordered = np.sort(hashes)
-    first = np.empty(len(ordered), dtype=bool)
-    first[:1] = True
-    np.not_equal(ordered[1:], ordered[:-1], out=first[1:])
-    vocab = ordered[first]
-    inverse = np.searchsorted(vocab, hashes)
-    doc_terms, resume_terms = inverse[:n_doc_terms], inverse[n_doc_terms:]
-    n = len(decoded) + 1  # the prototype's corpus is the postings plus the resume
-    df = np.bincount(inverse, minlength=len(vocab))
-    idf = np.log((1 + n) / (1 + df)) + 1
-
-    doc_weights = (1 + np.log(counts)) * idf[doc_terms]
-    norms = np.sqrt(np.bincount(doc_index, weights=doc_weights ** 2, minlength=len(decoded)))
-    norms[norms == 0] = 1.0
-    r_weights = (1 + np.log(r_counts)) * idf[resume_terms]
-    r_norm = np.sqrt((r_weights ** 2).sum()) or 1.0
-    r_vec = np.zeros(len(vocab))
-    r_vec[resume_terms] = r_weights / r_norm
-    dots = np.bincount(doc_index, weights=doc_weights * r_vec[doc_terms], minlength=len(decoded))
-    return [float(x) for x in dots / norms]  # plain floats: round() must match the prototype's
+    tenths = values * 10
+    rounded = np.rint(tenths) / 10
+    # Near a tie numpy can round the other way from Python (and so from the prototype).
+    for i in np.flatnonzero(np.abs(tenths - np.floor(tenths) - 0.5) < 1e-6).tolist():
+        rounded[i] = round(float(values[i]), 1)
+    return rounded
 
 
-def _pay(row):
-    lo, hi = row["salary_min"], row["salary_max"]
-    if not (lo or hi):
-        return None
-    return ((lo or hi) + (hi or lo)) / 2
+def score_columns(columns, cosines, resume, query="", entry_level=False):
+    """Fits for every posting in `columns` (index.Columns), scored like the prototype."""
+    import numpy as np
 
-
-def local_scores(rows, resume, query="", entry_level=False):
-    """{posting id: fit dict} for every row (see ROW_FIELDS), scored like the prototype."""
-    phrases = split_phrases(query)
+    n = len(columns.ids)
     have = resume_skills(resume)
     r_yoe = float(resume.total_yoe or 0)
-    cosines = tfidf_cosines([r["match_terms"] for r in rows], resume.match_terms)
-    best = max(cosines) if cosines else 1
-    mids = sorted(m for m in (_pay(r) for r in rows) if m is not None)
+    best = cosines.max() if n else 0
 
-    fits = {}
-    for row, cos in zip(rows, cosines):
-        desc_length = text_length(row["match_terms"])
-        wanted = set(row["skills"] or [])
-        overlap = len(wanted & have) / len(wanted) if wanted else 0.3
-        score = 60 * (cos / best if best else 0) + 40 * overlap
-        min_yoe = row["min_years_experience"]
-        if min_yoe is not None and min_yoe > r_yoe + 1:
-            score -= min(25, 5 * (min_yoe - r_yoe))
-        if desc_length < 200:
-            score = min(score, 45)  # title-only postings can't demonstrate a strong fit
+    wanted = np.bitwise_count(columns.skills).sum(axis=1)
+    matched = np.bitwise_count(columns.skills & pack_skills([have])[0]).sum(axis=1)
+    overlap = np.where(wanted > 0, matched / np.maximum(wanted, 1), 0.3)
+    score = 60 * (cosines / best if best else np.zeros(n)) + 40 * overlap
+    short = columns.min_years > r_yoe + 1  # False where no years are listed (nan)
+    score = score - np.where(short, np.minimum(25, 5 * (columns.min_years - r_yoe)), 0)
+    # Title-only postings can't demonstrate a strong fit.
+    score = np.where(columns.desc_length < 200, np.minimum(score, 45), score)
+    resume_scores = _rounded(np.clip(score, 0, 100))
 
-        flags = []
-        if desc_length == 0:
-            flags.append("details unavailable")
-        if entry_level and row["experience_level"] == "mid" and min_yoe is None:
-            flags.append("level unclear")
-        mid = _pay(row)
-        fits[row["id"]] = {
-            "resume_score": round(max(0, min(100, score)), 1),
-            "keyword_score": round(100 * title_match(row["title"], phrases), 1) if phrases else None,
-            "salary_score": round(100 * bisect.bisect_right(mids, mid) / len(mids), 1) if mid is not None else 35.0,
-            "skills_matched": sorted(wanted & have),
-            "skills_missing": sorted(wanted - have)[:10],
-            "level": row["experience_level"],
-            "flags": flags,
-            "clearance": row["clearance"],
-            "has_pay": mid is not None,
-        }
-    return fits
+    has_pay = ~np.isnan(columns.pay)
+    paid = np.sort(columns.pay[has_pay])
+    salary = np.full(n, 35.0)
+    if len(paid):
+        salary[has_pay] = 100 * np.searchsorted(paid, columns.pay[has_pay], side="right") / len(paid)
+    salary_scores = _rounded(salary)
 
+    phrases = split_phrases(query)
+    keyword_scores = _rounded(100 * np.array(title_matches(columns.titles, phrases), dtype=float)) if phrases else None
 
-def combine(fits, entry_level=False):
-    """Fill in each fit's overall "score" from its parts (the prototype's run_search)."""
     wr, wk, ws = setting("WEIGHT_RESUME"), setting("WEIGHT_KEYWORD"), setting("WEIGHT_SALARY")
-    for fit in fits.values():
-        k = fit["keyword_score"]
-        weights = (wr, wk, ws) if k is not None else (wr, 0.0, ws)  # no keywords to match
-        total = (weights[0] + weights[1] + weights[2]) or 1  # not sum(): it rounds differently from the prototype
-        score = (weights[0] * fit["resume_score"] + weights[1] * (k or 0) + weights[2] * fit["salary_score"]) / total
-        if entry_level:  # explicit new-grad/intern roles beat ones whose level we couldn't tell
-            score += 8 if fit["level"] in ("entry", "intern") else -5 if "level unclear" in fit["flags"] else 0
-        fit["score"] = round(max(0, min(100, score)), 1)
-        fit["flags"] = [f for f in fit["flags"] if f not in ("salary not listed",) and not f.startswith("clearance")]
-        if not fit["has_pay"]:
-            fit["flags"].append("salary not listed")
-        if fit["clearance"]:
-            fit["flags"].append(f"clearance: {fit['clearance']}")
-    return fits
+    if keyword_scores is None:  # no keywords to match
+        wk = 0.0
+    total = (wr * resume_scores + wk * (0.0 if keyword_scores is None else keyword_scores)
+             + ws * salary_scores) / ((wr + wk + ws) or 1)
+    if entry_level:  # explicit new-grad/intern roles beat ones whose level we couldn't tell
+        levels = columns.levels
+        unclear = (levels == "mid") & np.isnan(columns.min_years)
+        explicit = (levels == "entry") | (levels == "intern")
+        total = total + np.where(explicit, 8, np.where(unclear, -5, 0))
+    return Fits(columns, have, entry_level, resume_scores, keyword_scores, salary_scores,
+                _rounded(np.clip(total, 0, 100)))
