@@ -172,7 +172,21 @@
         {% else %}
           <li class="page-item disabled"><span class="page-link">Previous</span></li>
         {% endif %}
-        <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+        <li class="page-item">
+          {# Type a page number and press Enter to jump there. The search and filters ride along as hidden fields. #}
+          <form class="page-link page-jump" method="get" action="">
+            {% for key, values in request.GET.lists %}{% if key != "page" %}{% for value in values %}
+              <input type="hidden" name="{{ key }}" value="{{ value }}">
+            {% endfor %}{% endif %}{% endfor %}
+            <label for="page-jump-input">Page</label>
+            <input id="page-jump-input" class="page-jump-input" type="number" name="page"
+                   value="{{ page_obj.number }}" min="1" max="{{ page_obj.paginator.num_pages }}"
+                   inputmode="numeric" required
+                   aria-label="Page number, 1 to {{ page_obj.paginator.num_pages }}. Press Enter to go."
+                   title="Type a page number and press Enter">
+            <span>of {{ page_obj.paginator.num_pages }}</span>
+          </form>
+        </li>
         {% if page_obj.has_next %}
           <li class="page-item"><a class="page-link" href="{% querystring page=page_obj.next_page_number %}">Next</a></li>
         {% else %}
