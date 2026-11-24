@@ -268,7 +268,16 @@ class JobPosting(models.Model):
 
     class Meta:
         ordering = ["-date_posted", "title"]
-        indexes = [models.Index(fields=["source", "is_active"])]
+        indexes = [
+            models.Index(fields=["source", "is_active"]),
+            # Everything search needs to filter and sort open postings, in its default order,
+            # so listing them never reads the (wide) table itself.
+            models.Index(
+                name="search_listing",
+                fields=["is_active", "duplicate_of", "-date_posted", "title", "expires_at", "job_type", "work_arrangement",
+                        "experience_level", "location", "company", "salary_max", "salary_min", "employer"],
+            ),
+        ]
 
     def __str__(self):
         return f"{self.title} at {self.company}"

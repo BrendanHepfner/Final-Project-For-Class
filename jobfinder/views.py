@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -8,16 +9,25 @@ from django.db.models import Case, F, IntegerField, Q, When
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import matching, scraper
+from . import fulltext, matching, scraper
 from .forms import ApplicationForm, CompanySiteForm, JobSearchForm
-from .models import Application, JobPosting, UserCompanySite
+from .models import Application, Company, JobPosting, UserCompanySite
 
 
 HOME_JOB_COUNT = 5
+
+
+def _cards(postings=None):
+    """Postings with only what a job card shows: no long text."""
+    postings = JobPosting.objects.all() if postings is None else postings
+    return postings.select_related("employer").defer(
+        "description", "raw_data", "match_terms", "skills", "employer__glassdoor_data", "employer__description")
 
 
 def home(request):
@@ -41,12 +51,12 @@ def home(request):
         ids = list(open_jobs.values_list("pk", flat=True))
         fits = matching.score_results(ids, resume) if ids else {}
         best = sorted(ids, key=lambda pk: -fits.score(pk))[:HOME_JOB_COUNT]  # ties stay newest-first
-        found = JobPosting.objects.in_bulk(best)
+        found = _cards().in_bulk(best)
         jobs = [found[pk] for pk in best if pk in found]
         for job in jobs:
             job.fit = fits.get(job.pk)
     else:
-        jobs = list(open_jobs[:HOME_JOB_COUNT])
+        jobs = list(_cards(open_jobs)[:HOME_JOB_COUNT])
 
     counts = {}
     if request.user.is_authenticated:
@@ -146,6 +156,8 @@ def search_jobs(request):
     data is fresh (see jobfinder/scraper/ and JOB_DATA.md):
       - if company boards are older than BOARD_CACHE_HOURS, a background refresh starts;
       - if keyed job APIs are configured, the keywords are sent to them and the results saved.
+    Both happen on background threads, as do Glassdoor lookups: this page shows what the
+    database has now, and static/js/live-updates.js adds what arrives (see search_updates).
     """
     resumes = list(request.user.resumes.all()) if request.user.is_authenticated else []
     form = JobSearchForm(request.GET or None, resumes=resumes)
@@ -162,21 +174,17 @@ def search_jobs(request):
     # API keys from the server's environment (see JOB_DATA.md).
     keys = scraper.resolve_keys()
     q = cleaned.get("q")
-    if q:
-        scraper.search_keyword_sources(q, cleaned.get("location", ""), keys=keys)
 
     # Repeats of the same job (same title, company, and location/salary where listed)
     # point at one canonical posting via duplicate_of; only canonical ones are shown.
     active = JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True)
-    jobs = active.select_related("employer")
+    jobs = active
     today = timezone.localdate()
 
     if q:
         # Every word must appear somewhere, so "robotics intern" finds "Robotics Software Intern".
-        for word in q.split():
-            jobs = jobs.filter(
-                Q(title__icontains=word) | Q(company__icontains=word) | Q(description__icontains=word)
-            )
+        anywhere, in_title = fulltext.keyword_filters(q)
+        jobs = jobs.filter(anywhere)
     if cleaned.get("location"):
         jobs = jobs.filter(location__icontains=cleaned["location"])
     if cleaned.get("arrangement"):
@@ -203,18 +211,15 @@ def search_jobs(request):
     order = SORT_ORDERS.get(sort, SORT_ORDERS["newest"])
     if q:
         # Postings with every keyword in the title come first, then the chosen sort.
-        title_match = Q()
-        for word in q.split():
-            title_match &= Q(title__icontains=word)
         jobs = jobs.annotate(
-            title_match=Case(When(title_match, then=1), default=0, output_field=IntegerField())
+            title_match=Case(When(in_title, then=1), default=0, output_field=IntegerField())
         )
         order = ("-title_match", *order)
     jobs = jobs.order_by(*order)
 
-    # A keyword search has to scan every description, which is the slow part (~1.5 s).
-    # Scan once for the ordered ids (gives both the count and the order), then load
-    # only this page's postings, instead of scanning again for COUNT(*) and for the page.
+    # Get the ordered ids once (gives both the count and the order), then load only this
+    # page's postings, instead of searching again for COUNT(*) and for the page. With no
+    # keywords this only reads the "search_listing" index (see JobPosting.Meta).
     ids = list(jobs.values_list("pk", flat=True))
 
     # Pairing score of every result against the resume (jobfinder/matching/, same formula as
@@ -228,14 +233,18 @@ def search_jobs(request):
         if sort == "match":
             ids.sort(key=lambda pk: -fits.score(pk))  # stable: ties keep the newest-first order
     page_obj = Paginator(ids, PAGE_SIZE).get_page(request.GET.get("page"))
-    found = JobPosting.objects.select_related("employer").in_bulk(list(page_obj.object_list))
+    found = _cards().in_bulk(list(page_obj.object_list))
     page_obj.object_list = [found[pk] for pk in page_obj.object_list if pk in found]
-    # Glassdoor ratings for the companies on this page (cached per company for 30 days).
-    looked_up = scraper.ratings_for_results([job.employer for job in page_obj], keys)
     for job in page_obj:
-        if job.employer_id in looked_up:
-            job.employer = looked_up[job.employer_id]
         job.fit = fits.get(job.pk)
+    # Started last, so the threads don't compete with the work above. Ratings are cached
+    # per company for 30 days, keyword searches for 6 hours.
+    updates = {}
+    if q and scraper.start_keyword_search(q, cleaned.get("location", ""), keys=keys):
+        updates.update(q=q, location=cleaned.get("location", ""))
+    rating_ids = scraper.start_ratings([job.employer for job in page_obj], keys)
+    if rating_ids:
+        updates["company"] = rating_ids
 
     return render(
         request,
@@ -245,22 +254,58 @@ def search_jobs(request):
             "page_obj": page_obj,
             "refreshing": refreshing,
             "resume": resume,
+            "searching": "q" in updates,
+            # Where live-updates.js asks for what is still being fetched ("" = nothing is).
+            "updates_url": updates and f"{reverse('jobfinder:search_updates')}?{urlencode(updates, doseq=True)}",
         },
     )
+
+
+def search_updates(request):
+    """/search/updates/?q=&location=&company=1&company=2 - what background lookups found, as
+    JSON. Only reports: it never starts a lookup.
+
+        running   some lookup isn't finished, so ask again
+        added     the keyword search finished and saved new postings
+        ratings   {company id: HTML} for the companies that have a rating by now
+    """
+    ids = [int(pk) for pk in request.GET.getlist("company")[:PAGE_SIZE] if pk.isascii() and pk.isdigit() and len(pk) < 16]
+    pending = scraper.ratings_running(ids)
+    search = {"running": False, "added": False}
+    if request.GET.get("q"):
+        search = scraper.keyword_search_status(request.GET["q"], request.GET.get("location", ""))
+    done = Company.objects.filter(pk__in=ids, rating__isnull=False)  # each one as soon as it is saved
+    response = JsonResponse({
+        "searching": search["running"],
+        "running": search["running"] or bool(pending),
+        "added": search["added"] and not search["running"],
+        "ratings": {c.pk: render_to_string("jobfinder/_rating.html", {"company": c}) for c in done},
+    })
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+def company_card(request, pk):
+    """/jobs/<pk>/company/ - the job page's company card, as JSON, once its Glassdoor lookup is done."""
+    job = get_object_or_404(JobPosting.objects.select_related("employer"), pk=pk)
+    running = bool(job.employer_id and scraper.ratings_running([job.employer_id]))
+    html = "" if running else render_to_string("jobfinder/_company_card.html", {"company": job.employer})
+    response = JsonResponse({"running": running, "html": html})
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 def job_detail(request, pk):
     """/jobs/<pk>/ - one posting, with a Save button."""
     job = get_object_or_404(JobPosting.objects.select_related("employer"), pk=pk)
-    if job.employer:
-        looked_up = scraper.ratings_for_results([job.employer], scraper.resolve_keys())
-        job.employer = looked_up.get(job.employer_id, job.employer)
+    looking_up = bool(scraper.start_ratings([job.employer])) if job.employer else False
     saved = (
         request.user.is_authenticated
         and Application.objects.filter(user=request.user, job=job).exists()
     )
     return render(request, "jobfinder/job_detail.html", {
         "job": job, "saved": saved, "comparison": _compare_to_resume(request.user, job),
+        "looking_up": looking_up,
     })
 
 
