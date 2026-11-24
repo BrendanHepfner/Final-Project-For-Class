@@ -64,3 +64,22 @@ body { background-color: #F7F4F5; }
   padding: .6rem .9rem; border-radius: .5rem; background: #212529; color: #fff; font-size: .9rem;
 }
 .skill-notice.error { background: #842029; }
+
+/* Search results: "Page [X] of Y" - X is an input; type a number and press Enter to jump. */
+.page-jump {
+  display: flex; align-items: center; gap: .35rem; margin: 0;
+  color: var(--bs-secondary-color); background: transparent;
+}
+.page-jump label { margin: 0; cursor: text; }
+.page-jump-input {
+  width: 6ch; padding: 0 .25rem; text-align: center;
+  font: inherit; color: var(--bs-body-color);
+  border: 1px solid var(--bs-border-color); border-radius: .25rem; background: var(--bs-body-bg);
+  -moz-appearance: textfield; appearance: textfield;
+}
+.page-jump-input::-webkit-outer-spin-button,
+.page-jump-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.page-jump-input:focus {
+  outline: none; border-color: var(--bs-primary);
+  box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .25);
+}

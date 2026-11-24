@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Case, F, IntegerField, Q, When
+from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -26,6 +27,12 @@ SORT_ORDERS = {
     "title": ("title",),
     "company": ("company", "title"),
     "rating": (F("employer__rating").desc(nulls_last=True), F("date_posted").desc(nulls_last=True)),
+    # Highest pay first, by the top of the range (or the only figure listed).
+    # Postings with no salary go last.
+    "salary": (
+        Coalesce("salary_max", "salary_min").desc(nulls_last=True),
+        F("date_posted").desc(nulls_last=True),
+    ),
 }
 
 
@@ -52,7 +59,12 @@ def search_jobs(request):
     form = JobSearchForm(request.GET or None, resumes=resumes)
     cleaned = form.cleaned_data if form.is_valid() else {}
     # The resume to score results against: the one picked in the form, else the primary.
-    resume = next((r for r in resumes if str(r.pk) == str(cleaned.get("resume"))), resumes[0] if resumes else None)
+    # "None" turns matching off, so the page looks as it does without a resume.
+    if cleaned.get("resume") == JobSearchForm.NO_RESUME:
+        resume = None
+    else:
+        resume = next((r for r in resumes if str(r.pk) == str(cleaned.get("resume"))),
+                      resumes[0] if resumes else None)
 
     refreshing = scraper.refresh_in_background_if_stale()
     # API keys from the server's environment (see JOB_DATA.md).
@@ -108,13 +120,6 @@ def search_jobs(request):
         order = ("-title_match", *order)
     jobs = jobs.order_by(*order)
 
-    # How many filters are active, shown on the Filters button.
-    filter_count = sum(
-        1 for key in ("job_type", "level", "arrangement", "posted", "closing") if cleaned.get(key)
-    )
-    if sort != default_sort:
-        filter_count += 1
-
     # Autofill lists come only from postings still open in the database.
     # Remote is its own filter, so locations that mention it are never suggested.
     open_jobs = active.filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today))
@@ -164,7 +169,6 @@ def search_jobs(request):
             "page_obj": page_obj,
             "title_options": title_options,
             "location_options": location_options,
-            "filter_count": filter_count,
             "refreshing": refreshing,
             "resume": resume,
         },
