@@ -99,7 +99,7 @@
     </div>
   {% endif %}
 
-  {% if user.is_authenticated and not resume %}
+  {% if user.is_authenticated and not form.has_resume %}
     <div class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2">
       <span><i class="bi bi-file-earmark-person"></i> Upload your resume to see how well each job fits you.</span>
       <a class="btn btn-sm btn-primary" href="{% url 'documents:resume_upload' %}">Upload a resume</a>
@@ -197,4 +197,7 @@
   {% endif %}
 {% endblock %}
 
-{% block scripts %}{% if resume %}{% load static %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}{% endblock %}
+{% block scripts %}{% load static %}
+{% if resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
+{% if form.has_resume %}<script src="{% static 'js/match-sort.js' %}"></script>{% endif %}
+{% endblock %}

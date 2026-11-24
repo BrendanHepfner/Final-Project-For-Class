@@ -59,7 +59,12 @@ def search_jobs(request):
     form = JobSearchForm(request.GET or None, resumes=resumes)
     cleaned = form.cleaned_data if form.is_valid() else {}
     # The resume to score results against: the one picked in the form, else the primary.
-    resume = next((r for r in resumes if str(r.pk) == str(cleaned.get("resume"))), resumes[0] if resumes else None)
+    # "None" turns matching off, so the page looks as it does without a resume.
+    if cleaned.get("resume") == JobSearchForm.NO_RESUME:
+        resume = None
+    else:
+        resume = next((r for r in resumes if str(r.pk) == str(cleaned.get("resume"))),
+                      resumes[0] if resumes else None)
 
     refreshing = scraper.refresh_in_background_if_stale()
     # API keys from the server's environment (see JOB_DATA.md).

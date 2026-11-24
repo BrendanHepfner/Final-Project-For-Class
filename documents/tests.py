@@ -307,6 +307,36 @@ class PairingScoreTests(MediaTestCase):
         self.assertIsNone(response.context["page_obj"][0].fit)
         self.assertContains(response, "Upload your resume")
 
+    def test_match_against_none_shows_the_plain_view(self):
+        """Picking "None" turns off scores and sorts by newest, like having no resume."""
+        self.upload()
+        for n in range(5):
+            posting(n)
+        self.client.force_login(self.user)
+        response = self.client.get(reverse("jobfinder:search_jobs"), {"resume": "none"})
+        self.assertIsNone(response.context["resume"])
+        self.assertTrue(all(j.fit is None for j in response.context["page_obj"]))
+        self.assertNotContains(response, "match-score")
+        self.assertNotContains(response, "Upload your resume")  # they have one, they just chose None
+        self.assertContains(response, '<option value="none" selected>None</option>', html=True)
+        # Counts as an active filter, so the panel opens and shows why there are no scores.
+        self.assertEqual(response.context["form"].filter_count, 1)
+        # "Best match" with None falls back to newest instead of erroring.
+        response = self.client.get(reverse("jobfinder:search_jobs"), {"resume": "none", "sort": "match"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["form"].filter_count, 1)
+
+    def test_match_sort_script_only_for_resume_users(self):
+        """match-sort.js (hides "Best match" while matching against None) needs both dropdowns."""
+        self.client.force_login(self.user)
+        url = reverse("jobfinder:search_jobs")
+        self.assertNotContains(self.client.get(url), "match-sort.js")
+        self.upload()
+        response = self.client.get(url, {"resume": "none"})  # still loaded with None picked
+        self.assertContains(response, "match-sort.js")
+        self.assertContains(response, 'id="id_resume"')
+        self.assertContains(response, 'id="id_sort"')
+
     def test_detail_page_comparison(self):
         self.upload()
         job = posting(1, description="We need python, rust and kubernetes. " * 10, min_years_experience=5)
