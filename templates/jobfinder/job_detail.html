@@ -2,9 +2,60 @@
 
 {% block title %}{{ job.title }} | UM Job Helper{% endblock %}
 
-{% block content %}
-  <a class="btn btn-outline-secondary btn-sm mb-3" href="{% url 'jobfinder:search_jobs' %}"><i class="bi bi-arrow-left"></i> Back to search</a>
+{% block hero %}
+  {# Maroon banner like the home page: title, company, tags, and the Apply / Save buttons. #}
+  <section class="page-banner">
+    <div class="container">
+      <a class="banner-back" href="{% url 'jobfinder:search_jobs' %}"><i class="bi bi-arrow-left"></i> Back to search</a>
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <span class="job-initial" aria-hidden="true">{{ job.company|first|upper }}</span>
+        <div>
+          <h1 class="h3">{{ job.title }}</h1>
+          <div class="hero-sub">{{ job.company }}{% if job.location %} &middot; {{ job.location }}{% endif %}</div>
+        </div>
+      </div>
+      <div class="job-tags mt-3">
+        <span class="pill">{{ job.get_job_type_display }}</span>
+        <span class="pill">{{ job.get_work_arrangement_display }}</span>
+        {% if job.salary_display %}<span class="pill">{{ job.salary_display }}</span>{% endif %}
+        {% if job.expires_at %}
+          {% if job.is_expired %}
+            <span class="pill pill-urgent">Expired</span>
+          {% elif job.days_left == 0 %}
+            <span class="pill pill-urgent">Closes today</span>
+          {% elif job.days_left <= 7 %}
+            <span class="pill pill-urgent">{{ job.days_left }} day{{ job.days_left|pluralize }} left</span>
+          {% else %}
+            <span class="pill">Closes {{ job.expires_at|date:"M j" }}</span>
+          {% endif %}
+        {% endif %}
+      </div>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        {% if job.is_expired %}
+          <span class="btn btn-light disabled">Applications closed</span>
+        {% else %}
+          <a class="btn btn-light" href="{{ job.apply_url }}" target="_blank" rel="noopener">Apply on company site <i class="bi bi-box-arrow-up-right"></i></a>
+        {% endif %}
 
+        {% if user.is_authenticated %}
+          {% if saved %}
+            <span class="btn btn-outline-light disabled"><i class="bi bi-check-lg"></i> Saved</span>
+            <a class="btn btn-outline-light" href="{% url 'jobfinder:tracker' %}">View saved jobs</a>
+          {% else %}
+            <form method="post" action="{% url 'jobfinder:save_job' job.pk %}" class="m-0">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-light"><i class="bi bi-bookmark"></i> Save job</button>
+            </form>
+          {% endif %}
+        {% else %}
+          <a class="btn btn-outline-light" href="{% url 'login' %}?next={{ request.path }}">Log in to save this job</a>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+{% endblock %}
+
+{% block content %}
   {% if not job.is_active %}
     <div class="alert alert-secondary">This posting is no longer listed on its job board.</div>
   {% endif %}
@@ -12,179 +63,165 @@
     <div class="alert alert-danger">This posting expired on {{ job.expires_at|date:"F j, Y" }}.</div>
   {% endif %}
 
-  <div class="card">
-    <div class="card-body">
-      <h1 class="h3">{{ job.title }}</h1>
-      <p class="text-body-secondary mb-3">{{ job.company }}</p>
-
-      <dl class="row mb-4">
-        <dt class="col-sm-3">Location</dt>
-        <dd class="col-sm-9">{{ job.location|default:"Not listed" }}</dd>
-
-        <dt class="col-sm-3">Job type</dt>
-        <dd class="col-sm-9"><span class="badge text-bg-secondary">{{ job.get_job_type_display }}</span></dd>
-
-        <dt class="col-sm-3">On-site / Remote</dt>
-        <dd class="col-sm-9">{{ job.get_work_arrangement_display }}</dd>
-
-        <dt class="col-sm-3">Salary</dt>
-        <dd class="col-sm-9">{{ job.salary_display|default:"Not listed" }}</dd>
-
-        {% if job.experience_level %}
-          <dt class="col-sm-3">Experience</dt>
-          <dd class="col-sm-9">
-            {{ job.get_experience_level_display }}{% if job.min_years_experience is not None %} &middot; {{ job.min_years_experience }}+ year{{ job.min_years_experience|pluralize }}{% endif %}
-          </dd>
-        {% endif %}
-
-        {% if job.degree %}
-          <dt class="col-sm-3">Degree</dt>
-          <dd class="col-sm-9">{{ job.get_degree_display }} ({% if job.degree_required %}required{% else %}preferred{% endif %})</dd>
-        {% endif %}
-
-        {% if job.clearance %}
-          <dt class="col-sm-3">Clearance</dt>
-          <dd class="col-sm-9"><span class="badge text-bg-danger">Mentions: {{ job.clearance }}</span></dd>
-        {% endif %}
-
-        {% if job.source != "manual" %}
-          <dt class="col-sm-3">Source</dt>
-          <dd class="col-sm-9">{{ job.get_source_display }}</dd>
-        {% endif %}
-
-        {% with copies=job.duplicates.all %}
-          {% if copies %}
-            <dt class="col-sm-3">Also listed on</dt>
-            <dd class="col-sm-9">
-              {% for copy in copies %}
-                {% if copy.apply_url %}<a href="{{ copy.apply_url }}" target="_blank" rel="noopener">{{ copy.get_source_display }}</a>{% else %}{{ copy.get_source_display }}{% endif %}{% if not forloop.last %}, {% endif %}
-              {% endfor %}
-            </dd>
-          {% endif %}
-        {% endwith %}
-
-        <dt class="col-sm-3">Posted</dt>
-        <dd class="col-sm-9">{% if job.date_posted %}{{ job.date_posted|date:"F j, Y" }}{% else %}Not listed{% endif %}</dd>
-
-        <dt class="col-sm-3">Expires</dt>
-        <dd class="col-sm-9">
-          {% if job.expires_at %}
-            {{ job.expires_at|date:"F j, Y" }}
-            {% if job.is_expired %}
-              <span class="badge text-bg-danger ms-1">Expired</span>
-            {% elif job.days_left == 0 %}
-              <span class="badge text-bg-warning ms-1">Closes today</span>
-            {% elif job.days_left <= 7 %}
-              <span class="badge text-bg-warning ms-1">{{ job.days_left }} day{{ job.days_left|pluralize }} left</span>
-            {% endif %}
-          {% else %}
-            No deadline listed
-          {% endif %}
-        </dd>
-      </dl>
-
-      <div class="d-flex flex-wrap gap-2">
-        {% if job.is_expired %}
-          <span class="btn btn-secondary disabled">Applications closed</span>
-        {% else %}
-          <a class="btn btn-primary" href="{{ job.apply_url }}" target="_blank" rel="noopener">Apply on company site <i class="bi bi-box-arrow-up-right"></i></a>
-        {% endif %}
-
-        {% if user.is_authenticated %}
-          {% if saved %}
-            <span class="btn btn-success disabled"><i class="bi bi-check-lg"></i> Saved</span>
-            <a class="btn btn-outline-primary" href="{% url 'jobfinder:tracker' %}">View saved jobs</a>
-          {% else %}
-            <form method="post" action="{% url 'jobfinder:save_job' job.pk %}" class="m-0">
-              {% csrf_token %}
-              <button type="submit" class="btn btn-outline-primary"><i class="bi bi-bookmark"></i> Save job</button>
-            </form>
-          {% endif %}
-        {% else %}
-          <a class="btn btn-outline-primary" href="{% url 'login' %}?next={{ request.path }}">Log in to save this job</a>
-        {% endif %}
-      </div>
-    </div>
-  </div>
-
-  {% if comparison %}
-    <div class="card mt-3" id="resume-fit" data-skill-url="{% url 'documents:resume_skill' comparison.resume.pk %}" data-csrf="{{ csrf_token }}">
-      <div class="card-body">
-        <h2 class="h5">How you compare <span class="fs-6 fw-normal text-body-secondary">(<a href="{{ comparison.resume.get_absolute_url }}">{{ comparison.resume.name }}</a>)</span></h2>
-        <dl class="row small mb-0">
-          <dt class="col-sm-3">Skills you have</dt>
-          <dd class="col-sm-9" data-skill-list="have"><span class="skill-empty text-body-secondary"{% if comparison.matched %} hidden{% endif %}>None of the skills this posting lists</span>{% for s in comparison.matched %}{% include "jobfinder/_skill_chip.html" with have=True %}{% endfor %}</dd>
-          <dt class="col-sm-3">Skills to add</dt>
-          <dd class="col-sm-9" data-skill-list="missing"><span class="skill-empty text-body-secondary"{% if comparison.missing %} hidden{% endif %}>None. Your resume covers every skill it lists</span>{% for s in comparison.missing %}{% include "jobfinder/_skill_chip.html" with have=False %}{% endfor %}</dd>
-          {% if job.min_years_experience is not None %}
-            <dt class="col-sm-3">Experience</dt>
-            <dd class="col-sm-9">Asks for {{ job.min_years_experience }}+ years; your resume shows {{ comparison.resume.total_yoe|floatformat:1 }}{% if comparison.years_short %} <span class="badge text-bg-warning">short</span>{% endif %}</dd>
-          {% endif %}
-          {% if job.degree %}
-            <dt class="col-sm-3">Degree</dt>
-            <dd class="col-sm-9">{{ job.get_degree_display }} {% if job.degree_required %}required{% else %}preferred{% endif %}; yours: {{ comparison.resume.get_degree_display|default:"not found on resume" }}{% if comparison.degree_short %} <span class="badge text-bg-warning">short</span>{% endif %}</dd>
-          {% endif %}
-        </dl>
-      </div>
-    </div>
-  {% elif user.is_authenticated %}
-    <p class="mt-3 small text-body-secondary"><a href="{% url 'documents:resume_upload' %}">Upload your resume</a> to see how you compare to this posting.</p>
-  {% endif %}
-
-  {% with company=job.employer %}
-    {% if company.rating or company.website or company.industry or company.logo_url %}
-      <div class="card mt-3">
-        <div class="card-body">
-          <div class="d-flex align-items-center gap-3 mb-2">
-            {% if company.logo_url %}<img src="{{ company.logo_url }}" alt="" width="48" height="48" class="rounded border object-fit-contain">{% endif %}
-            <div>
-              <h2 class="h5 mb-0">About {{ company.name }}</h2>
-              {% if company.rating %}
-                <div>
-                  <i class="bi bi-star-fill text-warning"></i> <strong>{{ company.rating }}</strong> / 5
-                  {% if company.reviews_count %}<span class="text-body-secondary">from {{ company.reviews_count }} Glassdoor reviews</span>{% endif %}
-                </div>
+  <div class="row g-4">
+    <div class="col-lg-8 d-grid gap-3 align-content-start">
+      {% if comparison %}
+        <div class="card" id="resume-fit" data-skill-url="{% url 'documents:resume_skill' comparison.resume.pk %}" data-csrf="{{ csrf_token }}">
+          <div class="card-body">
+            <h2 class="h5">How you compare <span class="fs-6 fw-normal text-body-secondary">(<a href="{{ comparison.resume.get_absolute_url }}">{{ comparison.resume.name }}</a>)</span></h2>
+            <dl class="row small mb-0">
+              <dt class="col-sm-3">Skills you have</dt>
+              <dd class="col-sm-9" data-skill-list="have"><span class="skill-empty text-body-secondary"{% if comparison.matched %} hidden{% endif %}>None of the skills this posting lists</span>{% for s in comparison.matched %}{% include "jobfinder/_skill_chip.html" with have=True %}{% endfor %}</dd>
+              <dt class="col-sm-3">Skills to add</dt>
+              <dd class="col-sm-9" data-skill-list="missing"><span class="skill-empty text-body-secondary"{% if comparison.missing %} hidden{% endif %}>None. Your resume covers every skill it lists</span>{% for s in comparison.missing %}{% include "jobfinder/_skill_chip.html" with have=False %}{% endfor %}</dd>
+              {% if job.min_years_experience is not None %}
+                <dt class="col-sm-3">Experience</dt>
+                <dd class="col-sm-9">Asks for {{ job.min_years_experience }}+ years; your resume shows {{ comparison.resume.total_yoe|floatformat:1 }}{% if comparison.years_short %} <span class="badge text-bg-warning">short</span>{% endif %}</dd>
               {% endif %}
-            </div>
-          </div>
-
-          {% if company.sub_ratings %}
-            <dl class="row small mb-2">
-              {% for label, value in company.sub_ratings %}
-                <dt class="col-sm-4 fw-normal">{{ label }}</dt><dd class="col-sm-8 mb-1">{{ value }}</dd>
-              {% endfor %}
-              {% if company.recommend_to_friend_rate is not None %}
-                <dt class="col-sm-4 fw-normal">Would recommend</dt><dd class="col-sm-8 mb-1">{{ company.recommend_to_friend_rate }}%</dd>
-              {% endif %}
-              {% if company.ceo_approval_rate is not None %}
-                <dt class="col-sm-4 fw-normal">CEO approval</dt><dd class="col-sm-8 mb-1">{{ company.ceo_approval_rate }}%{% if company.ceo_name %} ({{ company.ceo_name }}){% endif %}</dd>
+              {% if job.degree %}
+                <dt class="col-sm-3">Degree</dt>
+                <dd class="col-sm-9">{{ job.get_degree_display }} {% if job.degree_required %}required{% else %}preferred{% endif %}; yours: {{ comparison.resume.get_degree_display|default:"not found on resume" }}{% if comparison.degree_short %} <span class="badge text-bg-warning">short</span>{% endif %}</dd>
               {% endif %}
             </dl>
-          {% endif %}
-
-          <p class="small text-body-secondary mb-2">
-            {% if company.industry %}{{ company.industry }}{% endif %}
-            {% if company.size %} &middot; {{ company.size }}{% endif %}
-            {% if company.headquarters %} &middot; HQ {{ company.headquarters }}{% endif %}
-            {% if company.founded_year %} &middot; Founded {{ company.founded_year }}{% endif %}
-          </p>
-          <div class="d-flex flex-wrap gap-2">
-            {% if company.website %}<a class="btn btn-sm btn-outline-secondary" href="{{ company.website }}" target="_blank" rel="noopener">Website</a>{% endif %}
-            {% if company.glassdoor_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ company.glassdoor_url }}" target="_blank" rel="noopener">Reviews on Glassdoor</a>{% endif %}
           </div>
         </div>
-      </div>
-    {% endif %}
-  {% endwith %}
+      {% elif user.is_authenticated %}
+        <div class="card card-body">
+          <h2 class="h5">How you compare</h2>
+          <p class="small text-body-secondary mb-3">Upload your resume to see how you compare to this posting.</p>
+          <a class="btn btn-outline-primary btn-sm align-self-start" href="{% url 'documents:resume_upload' %}"><i class="bi bi-upload me-1"></i>Upload your resume</a>
+        </div>
+      {% endif %}
 
-  {% if job.description %}
-    <div class="card mt-3">
-      <div class="card-body">
-        <h2 class="h5">Description</h2>
-        {{ job.description|linebreaks }}
-      </div>
+      {% if job.description %}
+        <div class="card">
+          <div class="card-body">
+            <h2 class="h5">Description</h2>
+            {{ job.description|linebreaks }}
+          </div>
+        </div>
+      {% endif %}
     </div>
-  {% endif %}
+
+    <aside class="col-lg-4 d-grid gap-3 align-content-start">
+      <div class="card">
+        <div class="card-body">
+          <h2 class="h5">Job details</h2>
+          <dl class="info-list">
+            <dt>Location</dt>
+            <dd>{{ job.location|default:"Not listed" }}</dd>
+
+            <dt>Job type</dt>
+            <dd>{{ job.get_job_type_display }}</dd>
+
+            <dt>On-site / Remote</dt>
+            <dd>{{ job.get_work_arrangement_display }}</dd>
+
+            <dt>Salary</dt>
+            <dd>{{ job.salary_display|default:"Not listed" }}</dd>
+
+            {% if job.experience_level %}
+              <dt>Experience</dt>
+              <dd>
+                {{ job.get_experience_level_display }}{% if job.min_years_experience is not None %} &middot; {{ job.min_years_experience }}+ year{{ job.min_years_experience|pluralize }}{% endif %}
+              </dd>
+            {% endif %}
+
+            {% if job.degree %}
+              <dt>Degree</dt>
+              <dd>{{ job.get_degree_display }} ({% if job.degree_required %}required{% else %}preferred{% endif %})</dd>
+            {% endif %}
+
+            {% if job.clearance %}
+              <dt>Clearance</dt>
+              <dd><span class="badge text-bg-danger">Mentions: {{ job.clearance }}</span></dd>
+            {% endif %}
+
+            {% if job.source != "manual" %}
+              <dt>Source</dt>
+              <dd>{{ job.get_source_display }}</dd>
+            {% endif %}
+
+            {% with copies=job.duplicates.all %}
+              {% if copies %}
+                <dt>Also listed on</dt>
+                <dd>
+                  {% for copy in copies %}
+                    {% if copy.apply_url %}<a href="{{ copy.apply_url }}" target="_blank" rel="noopener">{{ copy.get_source_display }}</a>{% else %}{{ copy.get_source_display }}{% endif %}{% if not forloop.last %}, {% endif %}
+                  {% endfor %}
+                </dd>
+              {% endif %}
+            {% endwith %}
+
+            <dt>Posted</dt>
+            <dd>{% if job.date_posted %}{{ job.date_posted|date:"F j, Y" }}{% else %}Not listed{% endif %}</dd>
+
+            <dt>Expires</dt>
+            <dd>
+              {% if job.expires_at %}
+                {{ job.expires_at|date:"F j, Y" }}
+                {% if job.is_expired %}
+                  <span class="pill pill-urgent ms-1">Expired</span>
+                {% elif job.days_left == 0 %}
+                  <span class="pill pill-urgent ms-1">Closes today</span>
+                {% elif job.days_left <= 7 %}
+                  <span class="pill pill-urgent ms-1">{{ job.days_left }} day{{ job.days_left|pluralize }} left</span>
+                {% endif %}
+              {% else %}
+                No deadline listed
+              {% endif %}
+            </dd>
+          </dl>
+        </div>
+      </div>
+
+      {% with company=job.employer %}
+        {% if company.rating or company.website or company.industry or company.logo_url %}
+          <div class="card">
+            <div class="card-body">
+              <div class="d-flex align-items-center gap-3 mb-2">
+                {% if company.logo_url %}<img src="{{ company.logo_url }}" alt="" width="48" height="48" class="rounded border object-fit-contain">{% endif %}
+                <div>
+                  <h2 class="h5 mb-0">About {{ company.name }}</h2>
+                  {% if company.rating %}
+                    <div>
+                      <i class="bi bi-star-fill text-warning"></i> <strong>{{ company.rating }}</strong> / 5
+                      {% if company.reviews_count %}<span class="text-body-secondary">from {{ company.reviews_count }} Glassdoor reviews</span>{% endif %}
+                    </div>
+                  {% endif %}
+                </div>
+              </div>
+
+              {% if company.sub_ratings %}
+                <dl class="row small mb-2">
+                  {% for label, value in company.sub_ratings %}
+                    <dt class="col-sm-8 fw-normal">{{ label }}</dt><dd class="col-sm-4 mb-1">{{ value }}</dd>
+                  {% endfor %}
+                  {% if company.recommend_to_friend_rate is not None %}
+                    <dt class="col-sm-8 fw-normal">Would recommend</dt><dd class="col-sm-4 mb-1">{{ company.recommend_to_friend_rate }}%</dd>
+                  {% endif %}
+                  {% if company.ceo_approval_rate is not None %}
+                    <dt class="col-sm-8 fw-normal">CEO approval</dt><dd class="col-sm-4 mb-1">{{ company.ceo_approval_rate }}%{% if company.ceo_name %} ({{ company.ceo_name }}){% endif %}</dd>
+                  {% endif %}
+                </dl>
+              {% endif %}
+
+              <p class="small text-body-secondary mb-2">
+                {% if company.industry %}{{ company.industry }}{% endif %}
+                {% if company.size %} &middot; {{ company.size }}{% endif %}
+                {% if company.headquarters %} &middot; HQ {{ company.headquarters }}{% endif %}
+                {% if company.founded_year %} &middot; Founded {{ company.founded_year }}{% endif %}
+              </p>
+              <div class="d-flex flex-wrap gap-2">
+                {% if company.website %}<a class="btn btn-sm btn-outline-secondary" href="{{ company.website }}" target="_blank" rel="noopener">Website</a>{% endif %}
+                {% if company.glassdoor_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ company.glassdoor_url }}" target="_blank" rel="noopener">Reviews on Glassdoor</a>{% endif %}
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      {% endwith %}
+    </aside>
+  </div>
 {% endblock %}
 
 {% block scripts %}{% if comparison %}{% load static %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}{% endblock %}
