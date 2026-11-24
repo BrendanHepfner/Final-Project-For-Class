@@ -1,3 +1,5 @@
+import os
+
 from django.apps import AppConfig
 
 
@@ -14,3 +16,8 @@ class JobfinderConfig(AppConfig):
         # mark_changed itself.)
         post_save.connect(mark_changed, sender="jobfinder.JobPosting", dispatch_uid="match-index")
         post_migrate.connect(fulltext.ensure, sender=self, dispatch_uid="fulltext")
+
+        if os.environ.get("RUN_MAIN") == "true":  # the development server (the .exe does its own)
+            from . import warmup
+
+            warmup.start()

@@ -1,3 +1,4 @@
+import os
 from datetime import date, timedelta
 from io import StringIO
 from unittest import mock
@@ -16,6 +17,10 @@ from .scraper.store import save_jobs
 # Tests never touch the network: background refresh is off and keyed APIs have no keys.
 NO_FETCH = {"AUTO_REFRESH": False, "ENABLE_REMOTIVE": False, "GITHUB_LISTS": []}
 REAL_FETCH_GITHUB = sources.fetch_github_list
+
+
+def reset_refresh():
+    scraper.refresh._process = scraper.refresh._thread = scraper.refresh._started = None
 
 
 def job(n, **extra):
@@ -266,6 +271,7 @@ class SearchViewTests(TestCase):
         self.assertContains(r, "Highest salary")
 
     def test_background_refresh_starts_when_stale(self):
+        self.addCleanup(reset_refresh)
         CompanyBoard.objects.create(name="Acme", ats="greenhouse", slug="acme")
         with override_settings(JOB_FETCH={**NO_FETCH, "AUTO_REFRESH": True}), \
                 mock.patch("threading.Thread") as thread:
@@ -273,7 +279,33 @@ class SearchViewTests(TestCase):
             r = self.client.get(reverse("jobfinder:search_jobs"))
         thread.return_value.start.assert_called_once()
         self.assertTrue(r.context["refreshing"])
-        scraper.refresh._thread = None
+
+    def test_background_refresh_is_a_process(self):
+        self.addCleanup(reset_refresh)
+        CompanyBoard.objects.create(name="Acme", ats="greenhouse", slug="acme")
+        url = reverse("jobfinder:search_jobs")
+        with override_settings(JOB_FETCH={**NO_FETCH, "AUTO_REFRESH": True}), \
+                mock.patch.object(scraper.refresh.connection, "is_in_memory_db", return_value=False), \
+                mock.patch("subprocess.Popen") as popen:
+            popen.return_value.poll.return_value = None  # running
+            self.assertTrue(self.client.get(url).context["refreshing"])
+            self.assertTrue(self.client.get(url).context["refreshing"])
+            popen.assert_called_once()
+            self.assertEqual(popen.call_args.args[0][-1], "refresh_jobs")
+            self.assertEqual(popen.call_args.kwargs["env"]["UMJOBHELPER_PARENT_PID"], str(os.getpid()))
+            popen.return_value.poll.return_value = 1  # failed: not started again right away
+            self.assertFalse(self.client.get(url).context["refreshing"])
+            popen.assert_called_once()
+            scraper.refresh._started -= timedelta(minutes=scraper.refresh.RESTART_MINUTES)
+            self.client.get(url)
+            self.assertEqual(popen.call_count, 2)
+
+    def test_warm_up(self):
+        from . import warmup
+
+        with mock.patch.object(warmup.connection, "close"):  # it is the test's own connection here
+            with self.assertNoLogs("jobfinder", "INFO"):
+                warmup.warm()
 
 
 # ---------------------------------------------------------------- companies, Glassdoor, users
@@ -816,3 +848,15 @@ class GitHubListTests(TestCase):
             scraper.refresh_github_lists(force=True)
         self.assertFalse(JobPosting.objects.get(external_id="github:a:gone").is_active)
         self.assertTrue(JobPosting.objects.get(external_id="github:a:abc-123").is_active)
+
+
+class SqliteSettingsTests(TestCase):
+    def test_wal_only_in_local_folders(self):
+        from django_project.settings import sqlite_init_command
+
+        env = {"OneDrive": r"C:\Users\me\OneDrive", "OneDriveConsumer": "", "OneDriveCommercial": ""}
+        with mock.patch.dict(os.environ, env):
+            self.assertIn("WAL", sqlite_init_command(r"C:\Users\me\code"))
+            self.assertIn("WAL", sqlite_init_command(r"C:\Users\me\OneDrive-old"))
+            self.assertNotIn("WAL", sqlite_init_command(r"C:\Users\me\OneDrive\code"))
+            self.assertNotIn("WAL", sqlite_init_command(r"\\server\share\code"))

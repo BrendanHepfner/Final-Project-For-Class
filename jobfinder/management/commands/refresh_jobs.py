@@ -10,6 +10,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from jobfinder import scraper
 from jobfinder.models import CompanyBoard, JobPosting
+from jobfinder.scraper import worker
 
 
 class Command(BaseCommand):
@@ -23,6 +24,7 @@ class Command(BaseCommand):
         parser.add_argument("--location", default="", help="Location for --query.")
 
     def handle(self, *args, **opts):
+        worker.exit_with_parent()  # only when the server started this
         added = scraper.sync_companies_file()
         if added:
             self.stdout.write(f"Added {added} companies from companies.json.")

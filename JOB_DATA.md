@@ -62,7 +62,7 @@ terms of use don't allow. It's off unless someone sets it up (see §5).
 ```
 User hits /search/?q=data+analyst&location=Denver
    │
-   ├─ 1. Are company boards older than 6 h?  ──yes──►  start background thread:
+   ├─ 1. Are company boards older than 6 h?  ──yes──►  start background process:
    │                                                      download boards + Remotive + GitHub lists
    │                                                      → save to JobPosting
    ├─ 2. Keyed APIs configured (API key env vars set)?
@@ -100,6 +100,7 @@ jobfinder/
     ├── sites.py                 find the job board behind a careers URL (profile page)
     ├── enrich.py                regexes that guess salary, years, degree, level...
     ├── store.py                 save standard dicts as JobPosting + Company rows
+    ├── worker.py                runs the full refresh as its own process
     ├── background.py            runs outside lookups on threads so pages don't wait
     └── refresh.py               orchestration: which sources, when, background threads
 ```
@@ -474,6 +475,8 @@ The fetcher never touches rows without an `external_id`.
 7. **Pages never wait for outside APIs** (`scraper/background.py`). A new company's rating or
    a new search's postings show up a few seconds after the page does. A source that fails is
    left alone for 5 minutes. In tests, mock `background._spawn`.
+   The database runs in WAL mode (settings.sqlite_init_command): `db.sqlite3-wal` and `-shm` belong
+   to it. Stop the app before copying `db.sqlite3`, or copy all three.
 8. **Remotive** asks API users to credit them and to call no more than a few times a day.
    We fetch it every 6 hours and show "Source: Remotive" on each posting.
 
