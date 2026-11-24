@@ -2,32 +2,36 @@
 
 {% block title %}Upload a Resume | UM Job Helper{% endblock %}
 
-{% block content %}
-  <div class="row justify-content-center">
-    <div class="col-lg-7">
-      <h1>Upload a resume</h1>
-      <p class="text-body-secondary">
+{% block hero %}
+  <section class="page-banner">
+    <div class="container">
+      <a class="banner-back" href="{% url 'jobfinder:user_information' %}#resumes"><i class="bi bi-arrow-left"></i> Back to My Information</a>
+      <h1 class="h2">Upload a resume</h1>
+      <p class="hero-sub mb-0" style="max-width: 46rem">
         We read your resume and pull out your skills, experience and education. Then every job in
         search gets a match score showing how well it fits you, and which skills it asks for that
         your resume doesn't mention.
       </p>
-      <div class="card">
-        <div class="card-body">
-          <form method="post" enctype="multipart/form-data">
-            {% csrf_token %}
-            <div class="mb-3">
-              {{ form.document.label_tag }} {{ form.document }}
-              <div class="form-text">{{ form.document.help_text }}</div>
-              {% for error in form.document.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-            </div>
-            <div class="mb-3">{{ form.name.label_tag }} {{ form.name }}</div>
-            <button type="submit" class="btn btn-primary">Upload and parse</button>
-          </form>
+    </div>
+  </section>
+{% endblock %}
+
+{% block content %}
+  <div class="card form-card">
+    <div class="card-body">
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="mb-3">
+          {{ form.document.label_tag }} {{ form.document }}
+          <div class="form-text">{{ form.document.help_text }}</div>
+          {% for error in form.document.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
         </div>
-      </div>
-      <p class="form-text mt-3">
-        Your resume is parsed on this server and nothing is sent anywhere. Only you can see your resume file.
-      </p>
+        <div class="mb-3">{{ form.name.label_tag }} {{ form.name }}</div>
+        <button type="submit" class="btn btn-primary">Upload and parse</button>
+      </form>
     </div>
   </div>
+  <p class="form-text mt-3">
+    Your resume is parsed on this server and nothing is sent anywhere. Only you can see your resume file.
+  </p>
 {% endblock %}

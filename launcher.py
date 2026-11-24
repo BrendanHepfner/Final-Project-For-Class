@@ -1,26 +1,251 @@
-"""Entry point for the PyInstaller build: starts the Django server and opens the browser."""
+"""UM Job Helper as a desktop program (this is the entry point of UMJobHelper.exe).
+
+Double-click the exe and:
+  1. a window opens right away (UM Job Helper, with a loading screen);
+  2. behind it the app starts: the database is set up and a real web server (waitress, not
+     Django's development server) starts, listening only on this PC;
+  3. the window switches to the app.
+Closing the window stops the server and quits the program. There is no console window.
+
+Where things live (all next to the .exe): db.sqlite3, media/, secret_key.txt, webview-data/
+(the window's saved login), and UMJobHelper.log (errors - there is no console to print them).
+
+Window: pywebview (Microsoft Edge's WebView2 engine) draws the app in its own native window.
+If that isn't available, Microsoft Edge's app mode is used instead, with its own profile so
+that closing the window ends the program. If neither exists, a message says so.
+
+Running from source for testing:  set UMJOBHELPER_APP_DIR=<some folder>  then  python launcher.py
+"""
+import ctypes
 import os
+import subprocess
 import sys
 import threading
-import webbrowser
+import traceback
+from pathlib import Path
 
-from django.core.management import call_command, execute_from_command_line
+APP_NAME = "UM Job Helper"
+MAROON = "#70193D"     # the logo's maroon: title bar, navbar and banners all use it
+FROZEN = getattr(sys, "frozen", False)
+APP_DIR = Path(os.environ.get("UMJOBHELPER_APP_DIR") or (Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent))
+LOG_FILE = APP_DIR / "UMJobHelper.log"
+
+LOADING_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>UM Job Helper</title><style>
+html,body{height:100%;margin:0}
+body{display:grid;place-items:center;background:#70193D;color:#fff;font-family:"Segoe UI",system-ui,sans-serif;text-align:center}
+.logo{width:84px;height:84px;margin:0 auto 1.25rem}
+h1{font-size:1.4rem;font-weight:600;margin:0 0 .35rem}p{margin:0;color:rgba(255,255,255,.75)}
+.spin{width:30px;height:30px;margin:1.5rem auto 0;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:s .8s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}</style></head><body><div>
+<svg class="logo" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#fff"/>
+<path d="M24 20v-4a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4" fill="none" stroke="#70193D" stroke-width="3.5" stroke-linecap="round"/>
+<rect x="10" y="20" width="44" height="32" rx="5" fill="none" stroke="#70193D" stroke-width="3.5"/>
+<polyline points="17,45 25,31 32,40 39,31 47,45" fill="none" stroke="#70193D" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+<h1>UM Job Helper</h1><p>Starting up&hellip;</p><div class="spin"></div></div></body></html>"""
+
+ERROR_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>UM Job Helper</title></head>
+<body style="font-family:Segoe UI,system-ui,sans-serif;padding:2rem;color:#1F1A1C">
+<h2 style="color:#70193D">UM Job Helper couldn't start</h2>
+<p>Something went wrong while starting the app. Details were saved to <b>UMJobHelper.log</b>
+next to the program. Close this window and try again.</p></body></html>"""
+
+_server = None          # the running web server, so it can be stopped when the window closes
+_mutex = None           # keeps the "already running" lock alive for as long as the program runs
+
+
+def message_box(text, title=APP_NAME):
+    """A plain Windows message box (the program has no console to print to)."""
+    try:
+        ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)
+    except Exception:
+        pass
+
+
+def send_output_to_log():
+    """With no console, print() and error messages have nowhere to go: put them in the log file."""
+    APP_DIR.mkdir(parents=True, exist_ok=True)
+    if LOG_FILE.exists() and LOG_FILE.stat().st_size > 1_000_000:
+        LOG_FILE.write_text("", encoding="utf-8")           # keep the log from growing forever
+    log = open(LOG_FILE, "a", buffering=1, encoding="utf-8")
+    sys.stdout = sys.stderr = log
+
+
+def top_windows():
+    """Visible top-level windows as (handle, process id, class name, title)."""
+    user32 = ctypes.windll.user32
+    found = []
+
+    def collect(hwnd, _):
+        if user32.IsWindowVisible(hwnd):
+            pid = ctypes.c_ulong()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            cls, title = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(512)
+            user32.GetClassNameW(hwnd, cls, 256)
+            user32.GetWindowTextW(hwnd, title, 512)
+            found.append((hwnd, pid.value, cls.value, title.value))
+        return True
+
+    user32.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)(collect), 0)
+    return found
+
+
+def own_window():
+    """This program's own window. Found by process, not by title, because other windows
+    (such as the app installed from Edge or Chrome) can have the same title."""
+    for hwnd, pid, cls, title in top_windows():
+        if pid == os.getpid() and cls.startswith("WindowsForms") and title:
+            return hwnd
+    return 0
+
+
+def already_running():
+    """True if another copy of the program is open (it is then brought to the front)."""
+    global _mutex
+    if os.name != "nt":
+        return False
+    _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "UMJobHelper-single-instance")
+    if ctypes.windll.kernel32.GetLastError() != 183:        # 183 = ERROR_ALREADY_EXISTS
+        return False
+    for hwnd, pid, cls, title in top_windows():             # the other copy's window (a WinForms window)
+        if cls.startswith("WindowsForms") and title.endswith(APP_NAME):
+            ctypes.windll.user32.ShowWindow(hwnd, 9)        # 9 = restore if minimized
+            ctypes.windll.user32.SetForegroundWindow(hwnd)
+            break
+    return True
+
+
+def style_window():
+    """Give the window the app's look: a maroon title bar with white text, and a maroon border,
+    matching the navbar. This uses Windows 11's own title-bar colors (the window keeps its real
+    title bar, buttons, resizing and snapping). On older Windows these settings are ignored and
+    the title bar just stays its normal color."""
+    import time
+    if os.name != "nt":
+        return
+    hwnd = 0
+    for _ in range(50):                                   # wait up to 5 s for the window to exist
+        hwnd = own_window()
+        if hwnd:
+            break
+        time.sleep(0.1)
+    if not hwnd:
+        return
+
+    def set_attribute(attribute, value):
+        value = ctypes.c_uint(value)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value))
+
+    red, green, blue = (int(MAROON[i:i + 2], 16) for i in (1, 3, 5))
+    maroon = (blue << 16) | (green << 8) | red     # Windows wants colors as blue-green-red
+    set_attribute(20, 1)       # DWMWA_USE_IMMERSIVE_DARK_MODE: light window buttons on a dark bar
+    set_attribute(34, maroon)  # DWMWA_BORDER_COLOR
+    set_attribute(35, maroon)  # DWMWA_CAPTION_COLOR: the title bar
+    set_attribute(36, 0x00FFFFFF)  # DWMWA_TEXT_COLOR: the title text
+
+
+def logo_file():
+    """The logo as a Windows .ico file (inside the bundle when running as the exe)."""
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return base / "static" / "icons" / "app.ico"
+
+
+def start_server():
+    """Set up the database and start the web server. Returns the address to open."""
+    global _server
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "django_project.settings_exe")
+    import django
+    from django.core.management import call_command
+    from django.core.wsgi import get_wsgi_application
+    from waitress import create_server
+
+    django.setup()
+    call_command("migrate", interactive=False, verbosity=0)     # creates db.sqlite3 on first run
+    # port=0: the system picks a free port, so it never clashes with anything else on this PC.
+    _server = create_server(get_wsgi_application(), host="127.0.0.1", port=0, threads=8)
+    threading.Thread(target=_server.run, name="web-server", daemon=True).start()
+    return f"http://127.0.0.1:{_server.effective_port}/"
+
+
+def stop_server():
+    if _server is not None:
+        try:
+            _server.close()
+        except Exception:
+            traceback.print_exc()
+
+
+def run_in_native_window():
+    """Show the app in its own window. Returns when the window is closed."""
+    # Draw page colors exactly as written. By default the embedded browser shifts them to fit the
+    # monitor's color profile, which made the navbar a slightly different maroon from the title bar.
+    os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--force-color-profile=srgb")
+    import webview
+
+    window = webview.create_window(APP_NAME, html=LOADING_HTML, width=1280, height=860, min_size=(360, 560),
+                                   background_color=MAROON)   # maroon, so there is no white flash
+
+    def boot():
+        try:
+            style_window()
+            window.load_url(start_server())
+            for delay in (0.5, 2.0):                  # again once the app has loaded
+                threading.Timer(delay, style_window).start()
+        except Exception:
+            traceback.print_exc()
+            window.load_html(ERROR_HTML)
+
+    # gui="edgechromium": never fall back to Windows' old Internet Explorer engine.
+    # private_mode=False + storage_path: the window remembers your login between runs.
+    webview.start(boot, gui="edgechromium", private_mode=False, storage_path=str(APP_DIR / "webview-data"),
+                  icon=str(logo_file()))   # the logo in the window's title bar and the taskbar
+
+
+def find_edge():
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
+        if base:
+            path = Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+            if path.exists():
+                return str(path)
+    return None
+
+
+def run_in_edge_app():
+    """Fallback window: Edge in app mode (no tabs or address bar). A private profile folder makes
+    it a separate Edge process, so waiting for it to exit means waiting for the window to close."""
+    edge = find_edge()
+    if not edge:
+        return False
+    url = start_server() if _server is None else f"http://127.0.0.1:{_server.effective_port}/"
+    subprocess.Popen([
+        edge, f"--app={url}", f"--user-data-dir={APP_DIR / 'edge-profile'}",
+        "--no-first-run", "--no-default-browser-check", "--window-size=1280,860",
+    ]).wait()
+    return True
 
 
 def main():
-    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "django_project.settings_exe")
-
-    # Run from the folder holding the .exe so db.sqlite3 and resumes/ live beside it.
-    if getattr(sys, "frozen", False):
-        os.chdir(os.path.dirname(sys.executable))
-
-    import django
-
-    django.setup()
-    call_command("migrate", interactive=False, verbosity=0)  # creates db.sqlite3 on first run
-
-    threading.Timer(1.5, lambda: webbrowser.open("http://127.0.0.1:8000/")).start()
-    execute_from_command_line([sys.argv[0], "runserver", "127.0.0.1:8000", "--noreload"])
+    if FROZEN:
+        send_output_to_log()
+    if os.name == "nt":
+        # Its own identity for the taskbar, so it shows the logo (and groups its windows) as UM Job Helper.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("UMJobHelper.App")
+    if already_running():
+        return
+    try:
+        run_in_native_window()
+    except Exception:
+        traceback.print_exc()
+        try:
+            if not run_in_edge_app():
+                message_box("UM Job Helper needs Microsoft Edge's WebView2 (included with Windows 11 and "
+                            "current Windows 10) or Microsoft Edge. Please install Microsoft Edge and try again.")
+        except Exception:
+            traceback.print_exc()
+            message_box("UM Job Helper couldn't start. Details are in UMJobHelper.log next to the program.")
+    finally:
+        stop_server()
+        sys.stdout and sys.stdout.flush()
+        os._exit(0)     # make sure nothing keeps the server (or the program) alive after the window closes
 
 
 if __name__ == "__main__":

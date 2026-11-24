@@ -2,99 +2,122 @@
 
 {% block title %}My Information | UM Job Helper{% endblock %}
 
-{% block content %}
-  <h1>My Information</h1>
-
-  <dl>
-    <dt>Name</dt>
-    <dd>{{ user.get_full_name|default:"Not provided" }}</dd>
-
-    <dt>Age</dt>
-    <dd>{{ user.age|default:"Not provided" }}</dd>
-
-    <dt>Email</dt>
-    <dd>{{ user.email|default:"Not provided" }}</dd>
-  </dl>
-
-  {# ---------------------------------------------------------------- resumes #}
-  <div class="card mt-4" id="resumes">
-    <div class="card-body">
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <h2 class="h5 mb-0">Resumes</h2>
-        <a class="btn btn-primary btn-sm" href="{% url 'documents:resume_upload' %}">Upload a resume</a>
+{% block hero %}
+  <section class="page-banner">
+    <div class="container d-flex flex-wrap align-items-center gap-3">
+      <span class="job-initial" aria-hidden="true">{{ user.first_name|default:user.username|first|upper }}</span>
+      <div>
+        <h1 class="h2">My Information</h1>
+        <p class="hero-sub mb-0">{{ user.get_full_name|default:user.username }}</p>
       </div>
-      <p class="text-body-secondary">Search scores every job against the resume marked "Used for match scores".</p>
-      {% if resumes %}
-        <ul class="list-group">
-          {% for r in resumes %}
-            <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
-              <div>
-                <a href="{{ r.get_absolute_url }}"><strong>{{ r.name }}</strong></a>
-                {% if r.is_primary %}<span class="badge text-bg-primary ms-1">Used for match scores</span>{% endif %}
-                <div class="small text-body-secondary">
-                  {{ r.skills|length }} skill{{ r.skills|length|pluralize }} &middot; {{ r.total_yoe|floatformat:1 }} yrs experience
-                  {% if r.degree %}&middot; {{ r.get_degree_display }}{% endif %} &middot; uploaded {{ r.created_at|date:"M j, Y" }}
-                </div>
-              </div>
-              {% if not r.is_primary %}
-                <form method="post" action="{% url 'documents:resume_make_primary' r.pk %}" class="m-0">
-                  {% csrf_token %}<input type="hidden" name="next" value="{% url 'jobfinder:user_information' %}#resumes">
-                  <button class="btn btn-sm btn-outline-primary" type="submit">Use for match scores</button>
-                </form>
-              {% endif %}
-            </li>
-          {% endfor %}
-        </ul>
-      {% else %}
-        <p class="mb-0">No resume yet.</p>
-      {% endif %}
     </div>
-  </div>
+  </section>
+{% endblock %}
 
-  {# ---------------------------------------------------------------- careers sites #}
-  <div class="card mt-4" id="company-sites">
-    <div class="card-body">
-      <h2 class="h5">Company career sites</h2>
-      <p class="text-body-secondary">
-        Want jobs from a company we don't cover yet? Paste its careers page and we'll pull its
-        open postings into search for everyone. Works with sites run by Greenhouse, Lever,
-        Ashby, Workday and SmartRecruiters (most tech companies).
-      </p>
+{% block content %}
+  <div class="row g-4">
+    <aside class="col-lg-4">
+      <div class="card">
+        <div class="card-body">
+          <h2 class="h5">Profile</h2>
+          <dl class="info-list">
+            <dt>Name</dt>
+            <dd>{{ user.get_full_name|default:"Not provided" }}</dd>
 
-      {% if company_sites %}
-        <ul class="list-group mb-3">
-          {% for site in company_sites %}
-            <li class="list-group-item d-flex justify-content-between align-items-center gap-3">
-              <div>
-                <strong>{{ site.board.name }}</strong>
-                <span class="badge text-bg-light border ms-1">{{ site.board.get_ats_display }}</span>
-                <div class="small text-body-secondary">
-                  {{ site.url }} &middot; {{ site.board.job_count }} open posting{{ site.board.job_count|pluralize }}
-                  {% if site.board.last_error %}<span class="text-danger">&middot; last update failed</span>{% endif %}
-                </div>
-              </div>
-              <form method="post" action="{% url 'jobfinder:remove_company_site' site.pk %}" class="m-0">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-              </form>
-            </li>
-          {% endfor %}
-        </ul>
-      {% endif %}
+            <dt>Age</dt>
+            <dd>{{ user.age|default:"Not provided" }}</dd>
 
-      <form method="post" action="{% url 'jobfinder:add_company_site' %}">
-        {% csrf_token %}
-        <div class="row g-2 align-items-end">
-          <div class="col-md-9">
-            {{ site_form.url.label_tag }} {{ site_form.url }}
-            {% for error in site_form.url.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-          </div>
-          <div class="col-md-3">
-            <button type="submit" class="btn btn-primary w-100">Add site</button>
-          </div>
+            <dt>Email</dt>
+            <dd>{{ user.email|default:"Not provided" }}</dd>
+          </dl>
         </div>
-        <div class="form-text">Finding the board and downloading its jobs can take a few seconds.</div>
-      </form>
+      </div>
+    </aside>
+
+    <div class="col-lg-8 d-grid gap-4 align-content-start">
+      {# ---------------------------------------------------------------- resumes #}
+      <div class="card" id="resumes">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 class="h5 mb-0">Resumes</h2>
+            <a class="btn btn-primary btn-sm" href="{% url 'documents:resume_upload' %}">Upload a resume</a>
+          </div>
+          <p class="text-body-secondary small">Search scores every job against the resume marked "Used for match scores".</p>
+          {% if resumes %}
+            <ul class="row-list">
+              {% for r in resumes %}
+                <li class="job-card">
+                  <span class="job-initial" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></span>
+                  <div class="job-body">
+                    <a class="job-title stretched-link" href="{{ r.get_absolute_url }}"><strong>{{ r.name }}</strong></a>
+                    <span class="d-block small text-body-secondary">
+                      {{ r.skills|length }} skill{{ r.skills|length|pluralize }} &middot; {{ r.total_yoe|floatformat:1 }} yrs experience
+                      {% if r.degree %}&middot; {{ r.get_degree_display }}{% endif %} &middot; uploaded {{ r.created_at|date:"M j, Y" }}
+                    </span>
+                    {% if r.is_primary %}<span class="job-tags"><span class="pill pill-match">Used for match scores</span></span>{% endif %}
+                  </div>
+                  {% if not r.is_primary %}
+                    <form method="post" action="{% url 'documents:resume_make_primary' r.pk %}" class="m-0 job-actions">
+                      {% csrf_token %}<input type="hidden" name="next" value="{% url 'jobfinder:user_information' %}#resumes">
+                      <button class="btn btn-sm btn-outline-primary" type="submit">Use for match scores</button>
+                    </form>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="mb-0">No resume yet.</p>
+          {% endif %}
+        </div>
+      </div>
+
+      {# ---------------------------------------------------------------- careers sites #}
+      <div class="card" id="company-sites">
+        <div class="card-body">
+          <h2 class="h5">Company career sites</h2>
+          <p class="text-body-secondary small">
+            Want jobs from a company we don't cover yet? Paste its careers page and we'll pull its
+            open postings into search for everyone. Works with sites run by Greenhouse, Lever,
+            Ashby, Workday and SmartRecruiters (most tech companies).
+          </p>
+
+          {% if company_sites %}
+            <ul class="row-list mb-3">
+              {% for site in company_sites %}
+                <li class="job-card">
+                  <span class="job-initial" aria-hidden="true">{{ site.board.name|first|upper }}</span>
+                  <div class="job-body">
+                    <span class="job-title">{{ site.board.name }}</span>
+                    <span class="d-block small text-body-secondary">
+                      {{ site.url }} &middot; {{ site.board.job_count }} open posting{{ site.board.job_count|pluralize }}
+                      {% if site.board.last_error %}<span class="text-danger">&middot; last update failed</span>{% endif %}
+                    </span>
+                    <span class="job-tags"><span class="pill">{{ site.board.get_ats_display }}</span></span>
+                  </div>
+                  <form method="post" action="{% url 'jobfinder:remove_company_site' site.pk %}" class="m-0 job-actions">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
+                  </form>
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+
+          <form method="post" action="{% url 'jobfinder:add_company_site' %}">
+            {% csrf_token %}
+            <div class="row g-2 align-items-end">
+              <div class="col-md-9">
+                {{ site_form.url.label_tag }} {{ site_form.url }}
+                {% for error in site_form.url.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+              <div class="col-md-3">
+                <button type="submit" class="btn btn-primary w-100">Add site</button>
+              </div>
+            </div>
+            <div class="form-text">Finding the board and downloading its jobs can take a few seconds.</div>
+          </form>
+        </div>
+      </div>
     </div>
   </div>
 {% endblock %}

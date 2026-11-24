@@ -1,11 +1,26 @@
 {% extends "base.html" %}
 
+{% block title %}Remove from Saved Jobs | UM Job Helper{% endblock %}
+
+{% block hero %}
+  <section class="page-banner">
+    <div class="container">
+      <a class="banner-back" href="{% url 'jobfinder:tracker' %}"><i class="bi bi-arrow-left"></i> Back to Saved Jobs</a>
+      <h1 class="h3">Remove from Saved Jobs?</h1>
+    </div>
+  </section>
+{% endblock %}
+
 {% block content %}
-  <h1>Remove from Saved Jobs?</h1>
-  <p>{{ application.job.title }} at {{ application.job.company }}</p>
-  <form method="post">
-    {% csrf_token %}
-    <button type="submit">Yes, remove</button>
-    <a href="{% url 'jobfinder:tracker' %}">Cancel</a>
-  </form>
+  <div class="card form-card">
+    <div class="card-body">
+      <p class="mb-1"><strong>{{ application.job.title }}</strong></p>
+      <p class="text-body-secondary">{{ application.job.company }}</p>
+      <form method="post" class="d-flex gap-2">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger">Yes, remove</button>
+        <a class="btn btn-outline-secondary" href="{% url 'jobfinder:tracker' %}">Cancel</a>
+      </form>
+    </div>
+  </div>
 {% endblock %}

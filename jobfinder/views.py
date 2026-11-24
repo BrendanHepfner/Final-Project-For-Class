@@ -7,6 +7,7 @@ from django.db.models import Case, F, IntegerField, Q, When
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import matching, scraper
@@ -14,9 +15,55 @@ from .forms import ApplicationForm, CompanySiteForm, JobSearchForm
 from .models import Application, JobPosting, UserCompanySite
 
 
+def web_app_manifest(request):
+    """/manifest.webmanifest - tells the browser this site can be installed as an app
+    that opens in its own window (name, icons, colors, "display": "standalone").
+    See templates/manifest.webmanifest and the <link rel="manifest"> in base.html."""
+    return render(request, "manifest.webmanifest", content_type="application/manifest+json")
+
+
+HOME_JOB_COUNT = 5
+
+
 def home(request):
-    """/ - the homepage."""
-    return render(request, "jobfinder/home.html")
+    """/ - the homepage: a search bar, job suggestions, and (when logged in)
+    a count of the user's saved jobs by status.
+
+    Suggestions: with a resume, the open postings that best match it (the same
+    score the search page shows); without one, the newest open postings.
+    """
+    today = timezone.localdate()
+    # Same postings and order as an empty search, so the match scores computed
+    # here are the ones the search page reuses from the cache (and vice versa).
+    open_jobs = (
+        JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True)
+        .filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today))
+        .order_by(F("date_posted").desc(nulls_last=True), "title")
+    )
+
+    # The resume to match against: the primary one (Resume.Meta orders it first).
+    resume = request.user.resumes.first() if request.user.is_authenticated else None
+    if resume:
+        ids = list(open_jobs.values_list("pk", flat=True))
+        fits = matching.score_results(ids, resume) if ids else {}
+        best = sorted(ids, key=lambda pk: -fits[pk]["score"])[:HOME_JOB_COUNT]  # ties stay newest-first
+        found = JobPosting.objects.in_bulk(best)
+        jobs = [found[pk] for pk in best if pk in found]
+        for job in jobs:
+            job.fit = fits[job.pk]
+    else:
+        jobs = list(open_jobs[:HOME_JOB_COUNT])
+
+    counts = {}
+    if request.user.is_authenticated:
+        for status in request.user.applications.values_list("status", flat=True):
+            counts[status] = counts.get(status, 0) + 1
+    return render(request, "jobfinder/home.html", {
+        "jobs": jobs,
+        "recommended": bool(resume),
+        "resume": resume,
+        "status_counts": [(label, counts.get(value, 0)) for value, label in Application.Status.choices],
+    })
 
 
 # How each "Sort by" choice orders the results. Postings with no date go last.
@@ -223,7 +270,16 @@ def save_job(request, pk):
         messages.success(request, f"{job.title} saved.")
     else:
         messages.info(request, "That job is already saved.")
-    return redirect("jobfinder:tracker")
+    return redirect(_next_page(request) or "jobfinder:tracker")
+
+
+def _next_page(request):
+    """The page a quick-save/unsave button came from (its hidden "next" field), if it is
+    on this site. Lets the bookmark buttons on job cards keep you where you were."""
+    url = request.POST.get("next", "")
+    if url and url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return url
+    return None
 
 
 @login_required
@@ -310,7 +366,7 @@ def application_delete(request, pk):
     if request.method == "POST":
         application.delete()
         messages.success(request, "Removed from Saved Jobs.")
-        return redirect("jobfinder:tracker")
+        return redirect(_next_page(request) or "jobfinder:tracker")
     return render(
         request, "jobfinder/application_confirm_delete.html", {"application": application}
     )

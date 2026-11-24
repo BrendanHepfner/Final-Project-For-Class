@@ -1,0 +1,21 @@
+{% load saved_jobs %}{% comment %}
+  Bookmark button on a job card. Needs: job, saved (from {% saved_jobs_lookup as saved %}).
+  - Not saved: empty bookmark; clicking saves it (POST to save_job).
+  - Saved: filled bookmark; clicking removes it from Saved Jobs (POST to application_delete).
+  - Logged out: goes to Log in, then back to this page.
+  Both forms send "next" so you stay on the same page afterwards.
+{% endcomment %}{% with app_id=saved|lookup:job.pk %}
+{% if not user.is_authenticated %}
+  <a class="save-btn" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" title="Log in to save this job" aria-label="Log in to save {{ job.title }}"><i class="bi bi-bookmark"></i></a>
+{% elif app_id %}
+  <form method="post" action="{% url 'jobfinder:application_delete' app_id %}" class="save-form">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button type="submit" class="save-btn is-saved" title="Saved. Click to remove from Saved Jobs" aria-label="Remove {{ job.title }} from Saved Jobs" aria-pressed="true"><i class="bi bi-bookmark-fill"></i></button>
+  </form>
+{% else %}
+  <form method="post" action="{% url 'jobfinder:save_job' job.pk %}" class="save-form">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+    <button type="submit" class="save-btn" title="Save to Saved Jobs" aria-label="Save {{ job.title }}" aria-pressed="false"><i class="bi bi-bookmark"></i></button>
+  </form>
+{% endif %}
+{% endwith %}
