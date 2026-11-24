@@ -2,6 +2,7 @@ from datetime import date, timedelta
 from io import StringIO
 from unittest import mock
 
+from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
@@ -227,6 +228,36 @@ from django.contrib.auth import get_user_model  # noqa: E402
 from .models import Company, UserCompanySite, company_key  # noqa: E402
 from .scraper import glassdoor, sites  # noqa: E402
 from .scraper.conf import resolve_keys  # noqa: E402
+
+
+@override_settings(JOB_FETCH=NO_FETCH)
+class SuggestionTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        save_jobs([
+            job(1, title="Software Engineer", location="Denver, CO"),
+            job(2, title="Senior Software Engineer", location="Remote - Denver"),
+            job(3, title="Nurse", location="Boulder, CO"),
+            job(4, title="Software Tester", location="Golden, CO",
+                expires_at=timezone.localdate() - timedelta(days=1)),
+        ])
+
+    def ask(self, field, q):
+        return self.client.get(reverse("jobfinder:search_suggestions"), {"field": field, "q": q})
+
+    def test_titles_that_start_with_the_text_come_first(self):
+        # Expired postings ("Software Tester") are never suggested.
+        self.assertEqual(self.ask("title", "soft").json()["results"],
+                         ["Software Engineer", "Senior Software Engineer"])
+
+    def test_remote_locations_are_not_suggested(self):
+        self.assertEqual(self.ask("location", "denver").json()["results"], ["Denver, CO"])
+
+    def test_short_text_and_unknown_field(self):
+        self.assertEqual(self.ask("title", "s").json()["results"], [])
+        self.assertEqual(self.ask("location", "de").json()["results"], [])
+        self.assertEqual(self.ask("description", "build").status_code, 400)
 
 
 class FakeResponse:

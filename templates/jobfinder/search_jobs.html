@@ -9,7 +9,7 @@
   <section class="search-band">
   <div class="container">
   <h1 class="visually-hidden">Find a job</h1>
-  <form method="get" id="search-form" data-loading>
+  <form method="get" id="search-form" data-loading data-suggestions-url="{% url 'jobfinder:search_suggestions' %}">
     <div class="search-bar">
       <label class="search-field" for="{{ form.q.id_for_label }}">
         <i class="bi bi-search" aria-hidden="true"></i>
@@ -85,35 +85,12 @@
       </div>
     </div>
 
-    <datalist id="job-title-options">
-      {% for title in title_options %}<option value="{{ title }}"></option>{% endfor %}
-    </datalist>
-    <datalist id="location-options">
-      {% for place in location_options %}<option value="{{ place }}"></option>{% endfor %}
-    </datalist>
+    {# Filled in while typing by static/js/search-suggestions.js. #}
+    <datalist id="job-title-options"></datalist>
+    <datalist id="location-options"></datalist>
   </form>
 
   <script>
-    // Location suggestions only appear once at least 3 characters have been typed.
-    (function () {
-      const input = document.getElementById("id_location");
-      const list = document.getElementById("location-options");
-      if (!input || !list) return;
-      const all = Array.from(list.options).map(option => option.value);
-      function update() {
-        list.replaceChildren();
-        if (input.value.trim().length >= 3) {
-          all.forEach(value => {
-            const option = document.createElement("option");
-            option.value = value;
-            list.appendChild(option);
-          });
-        }
-      }
-      input.addEventListener("input", update);
-      update();
-    })();
-
     // Sort by: the styled menu mirrors the hidden <select>. Picking an item sets the
     // <select> and searches again right away (no Apply button needed).
     (function () {
@@ -264,6 +241,7 @@
 {% endblock %}
 
 {% block scripts %}{% load static %}
+<script src="{% static 'js/search-suggestions.js' %}"></script>
 {% if resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
 {% if form.has_resume %}<script src="{% static 'js/match-sort.js' %}"></script>{% endif %}
 {% endblock %}

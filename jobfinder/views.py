@@ -2,9 +2,11 @@ from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db.models import Case, F, IntegerField, Q, When
 from django.db.models.functions import Coalesce
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -84,6 +86,57 @@ def _suggestions(values):
     return sorted(unique.values(), key=str.lower)
 
 
+SUGGESTION_CACHE_SECONDS = 600
+SUGGESTION_LIMIT = 20
+# Autofill field -> fewest characters typed before anything is suggested.
+SUGGESTION_MIN_CHARS = {"title": 2, "location": 3}
+
+
+def _all_suggestions(field):
+    """Every title or location on a posting still open in the database (cached)."""
+    today = timezone.localdate()
+    key = f"jobfinder:suggestions:{field}:{today}"
+    values = cache.get(key)
+    if values is None:
+        values = _suggestions(
+            JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True)
+            .filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today))
+            .exclude(**{field: ""})
+            .order_by()
+            .values_list(field, flat=True)
+            .distinct()
+        )
+        if field == "location":
+            # Remote is its own filter, so locations that mention it are never suggested.
+            values = [place for place in values if "remote" not in place.lower()]
+        cache.set(key, values, SUGGESTION_CACHE_SECONDS)
+    return values
+
+
+def search_suggestions(request):
+    """/search/suggestions/?field=title&q=soft - autofill for the search boxes, as JSON.
+
+    Separate from the search page so that page doesn't wait for it. Values that start
+    with the typed text come first, then values that contain it.
+    """
+    field = request.GET.get("field")
+    if field not in SUGGESTION_MIN_CHARS:
+        return JsonResponse({"error": "field must be title or location"}, status=400)
+    typed = request.GET.get("q", "").strip().lower()
+    if len(typed) < SUGGESTION_MIN_CHARS[field]:
+        return JsonResponse({"results": []})
+    starts, contains = [], []
+    for value in _all_suggestions(field):
+        low = value.lower()
+        if low.startswith(typed):
+            starts.append(value)
+            if len(starts) == SUGGESTION_LIMIT:
+                break
+        elif typed in low and len(contains) < SUGGESTION_LIMIT:
+            contains.append(value)
+    return JsonResponse({"results": (starts + contains)[:SUGGESTION_LIMIT]})
+
+
 PAGE_SIZE = 25
 
 
@@ -160,22 +213,6 @@ def search_jobs(request):
         order = ("-title_match", *order)
     jobs = jobs.order_by(*order)
 
-    # Autofill lists come only from postings still open in the database.
-    # Remote is its own filter, so locations that mention it are never suggested.
-    open_jobs = active.filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today))
-    title_options = _suggestions(
-        open_jobs.order_by("title").values_list("title", flat=True).distinct()[:200]
-    )
-    found_locations = (
-        open_jobs.exclude(location="")
-        .order_by("location")
-        .values_list("location", flat=True)
-        .distinct()[:200]
-    )
-    location_options = [
-        place for place in _suggestions(found_locations) if "remote" not in place.lower()
-    ]
-
     # A keyword search has to scan every description, which is the slow part (~1.5 s).
     # Scan once for the ordered ids (gives both the count and the order), then load
     # only this page's postings, instead of scanning again for COUNT(*) and for the page.
@@ -207,8 +244,6 @@ def search_jobs(request):
         {
             "form": form,
             "page_obj": page_obj,
-            "title_options": title_options,
-            "location_options": location_options,
             "refreshing": refreshing,
             "resume": resume,
         },

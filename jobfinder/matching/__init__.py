@@ -7,7 +7,6 @@ See JOB_DATA.md ("Resumes and match scores") and score.py for the formula.
     fits[posting_id]["score"]          # 0-100 pairing score
     fits[posting_id]["skills_missing"] # skills the posting asks for that the resume lacks
 """
-import copy
 import hashlib
 
 from django.core.cache import cache
@@ -57,4 +56,5 @@ def score_results(ids, resume, query="", entry_level=False):
     if local is None:
         local = local_scores(load_rows(ids), resume, query, entry_level)
         cache.set(key, local, CACHE_SECONDS)
-    return combine(copy.deepcopy(local), entry_level)
+    # combine() edits these dicts in place. That's safe: the cache stores a pickled copy.
+    return combine(local, entry_level)

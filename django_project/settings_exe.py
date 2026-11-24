@@ -45,6 +45,11 @@ if FROZEN or _APP_DIR_OVERRIDE:
                       "whitenoise.middleware.WhiteNoiseMiddleware")
     WHITENOISE_USE_FINDERS = True
 
+    # Files in static/vendor/ have their version in the folder name and never change, so the
+    # browser may keep them forever. (Upgrading a library means a new folder, so a new URL.)
+    def WHITENOISE_IMMUTABLE_FILE_TEST(path, url):
+        return "/vendor/" in url and not url.startswith("/static/admin/")
+
     # Errors go to a log file (there is no console to show them).
     LOGGING = {
         "version": 1,
