@@ -3,11 +3,14 @@
 Double-click the exe and:
   1. a window opens right away (UM Job Helper, with a loading screen);
   2. behind it the app starts: the database is set up and a real web server (waitress, not
-     Django's development server) starts, listening only on this PC;
+     Django's development server) starts, listening only on this PC; the match index and the
+     home page are loaded so the first pages are fast;
   3. the window switches to the app.
+To fetch jobs, the program starts itself again with --refresh-jobs, as a second process with no
+window (see jobfinder/scraper/worker.py). It stops when the program does.
 Closing the window stops the server and quits the program. There is no console window.
 
-Where things live (all next to the .exe): db.sqlite3, media/, secret_key.txt, webview-data/
+Where things live (all next to the .exe): db.sqlite3, match_index.npz, media/, secret_key.txt, webview-data/
 (the window's saved login), and UMJobHelper.log (errors - there is no console to print them).
 
 Window: pywebview (Microsoft Edge's WebView2 engine) draws the app in its own native window.
@@ -25,6 +28,8 @@ import traceback
 from pathlib import Path
 
 APP_NAME = "UM Job Helper"
+PORT = 47821           # see listening_socket()
+WARM_UP_SECONDS = 10   # longest the splash screen waits for the warm-up
 MAROON = "#70193D"     # the logo's maroon: title bar, navbar and banners all use it
 FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(os.environ.get("UMJOBHELPER_APP_DIR") or (Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent))
@@ -149,6 +154,26 @@ def logo_file():
     return base / "static" / "icons" / "app.ico"
 
 
+def listening_socket():
+    """A socket on PORT, or on any free port if something else on this PC is using it.
+
+    The same port every run keeps the same address, so the window's saved copies of the CSS,
+    JavaScript and fonts are still good the next time the program opens.
+    """
+    import socket
+    for port in (PORT, 0):                                  # 0 = the system picks a free port
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            if os.name == "nt":                             # never share a port with another program
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            sock.bind(("127.0.0.1", port))
+            return sock
+        except OSError:
+            sock.close()
+            if port == 0:
+                raise
+
+
 def start_server():
     """Set up the database and start the web server. Returns the address to open."""
     global _server
@@ -160,10 +185,36 @@ def start_server():
 
     django.setup()
     call_command("migrate", interactive=False, verbosity=0)     # creates db.sqlite3 on first run
-    # port=0: the system picks a free port, so it never clashes with anything else on this PC.
-    _server = create_server(get_wsgi_application(), host="127.0.0.1", port=0, threads=8)
+    _server = create_server(get_wsgi_application(), sockets=[listening_socket()], threads=8)
     threading.Thread(target=_server.run, name="web-server", daemon=True).start()
-    return f"http://127.0.0.1:{_server.effective_port}/"
+    url = f"http://127.0.0.1:{_server.effective_port}/"
+    warm_up(url)
+    return url
+
+
+def warm_up(url):
+    """Behind the splash screen: load what the first pages need. Gives up waiting after a while;
+    the loading then goes on in the background."""
+    from urllib.request import urlopen
+
+    from jobfinder import warmup
+
+    warmup.start().join(WARM_UP_SECONDS)
+    try:
+        with urlopen(url, timeout=WARM_UP_SECONDS) as response:     # the home page, for its code and data
+            response.read()
+    except Exception:
+        traceback.print_exc()
+
+
+def refresh_jobs():
+    """What the program does when started with --refresh-jobs: fetch jobs, with no window."""
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "django_project.settings_exe")
+    import django
+    from django.core.management import call_command
+
+    django.setup()
+    call_command("refresh_jobs", stdout=open(os.devnull, "w"))
 
 
 def stop_server():
@@ -226,6 +277,12 @@ def run_in_edge_app():
 def main():
     if FROZEN:
         send_output_to_log()
+    if "--refresh-jobs" in sys.argv:
+        try:
+            refresh_jobs()
+        except Exception:
+            traceback.print_exc()
+        return
     if os.name == "nt":
         # Its own identity for the taskbar, so it shows the logo (and groups its windows) as UM Job Helper.
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("UMJobHelper.App")

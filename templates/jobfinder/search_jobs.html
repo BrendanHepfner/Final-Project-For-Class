@@ -9,7 +9,7 @@
   <section class="search-band">
   <div class="container">
   <h1 class="visually-hidden">Find a job</h1>
-  <form method="get" id="search-form" data-loading>
+  <form method="get" id="search-form" data-loading data-suggestions-url="{% url 'jobfinder:search_suggestions' %}">
     <div class="search-bar">
       <label class="search-field" for="{{ form.q.id_for_label }}">
         <i class="bi bi-search" aria-hidden="true"></i>
@@ -80,40 +80,17 @@
         </div>
         <div class="filter-actions">
           <button type="submit" class="btn btn-primary btn-sm">Apply filters</button>
-          <a class="btn btn-outline-secondary btn-sm" href="{% url 'jobfinder:search_jobs' %}">Clear all</a>
+          <a class="btn btn-outline-secondary btn-sm" href="{% url 'jobfinder:search_jobs' %}" data-results-link>Clear all</a>
         </div>
       </div>
     </div>
 
-    <datalist id="job-title-options">
-      {% for title in title_options %}<option value="{{ title }}"></option>{% endfor %}
-    </datalist>
-    <datalist id="location-options">
-      {% for place in location_options %}<option value="{{ place }}"></option>{% endfor %}
-    </datalist>
+    {# Filled in while typing by static/js/search-suggestions.js. #}
+    <datalist id="job-title-options"></datalist>
+    <datalist id="location-options"></datalist>
   </form>
 
   <script>
-    // Location suggestions only appear once at least 3 characters have been typed.
-    (function () {
-      const input = document.getElementById("id_location");
-      const list = document.getElementById("location-options");
-      if (!input || !list) return;
-      const all = Array.from(list.options).map(option => option.value);
-      function update() {
-        list.replaceChildren();
-        if (input.value.trim().length >= 3) {
-          all.forEach(value => {
-            const option = document.createElement("option");
-            option.value = value;
-            list.appendChild(option);
-          });
-        }
-      }
-      input.addEventListener("input", update);
-      update();
-    })();
-
     // Sort by: the styled menu mirrors the hidden <select>. Picking an item sets the
     // <select> and searches again right away (no Apply button needed).
     (function () {
@@ -153,11 +130,25 @@
 {% endblock %}
 
 {% block content %}
+  {# Replaced as a whole by static/js/search-results.js. #}
+  <div id="results">
 
   {% if refreshing %}
     <div class="alert alert-info d-flex align-items-center gap-2" role="status">
       <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
       Pulling the latest postings from company job boards. Search again in a minute for more results.
+    </div>
+  {% endif %}
+
+  {% if updates_url %}
+    {# Filled in by static/js/live-updates.js as background lookups finish. #}
+    <div data-updates-url="{{ updates_url }}">
+      <p class="small text-body-secondary mb-2" role="status" data-searching{% if not searching %} hidden{% endif %}>
+        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Checking other job sites for more postings&hellip;
+      </p>
+      <div class="alert alert-info py-2" role="status" data-added hidden>
+        New postings came in from other job sites. <a class="alert-link" href="{{ request.get_full_path }}" data-results-link>Show them</a>
+      </div>
     </div>
   {% endif %}
 
@@ -189,9 +180,7 @@
           <a class="job-title stretched-link" href="{{ job.get_absolute_url }}"><strong>{{ job.title }}</strong></a>
           <span class="d-block small">
             {{ job.company }}
-            {% if job.employer.rating %}
-              <span class="text-warning-emphasis text-nowrap ms-1" title="Glassdoor rating{% if job.employer.reviews_count %} from {{ job.employer.reviews_count }} reviews{% endif %}"><i class="bi bi-star-fill text-warning"></i> {{ job.employer.rating }}</span>
-            {% endif %}
+            <span data-company-rating="{{ job.employer_id|default:'' }}">{% include "jobfinder/_rating.html" with company=job.employer %}</span>
           </span>
           {% if job.location %}<span class="d-block small text-body-secondary">{{ job.location }}</span>{% endif %}
           <span class="job-tags">
@@ -261,9 +250,13 @@
       </ul>
     </nav>
   {% endif %}
+  </div>
 {% endblock %}
 
 {% block scripts %}{% load static %}
-{% if resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
+<script src="{% static 'js/search-suggestions.js' %}"></script>
+<script src="{% static 'js/search-results.js' %}"></script>
+<script src="{% static 'js/live-updates.js' %}"></script>
+{% if form.has_resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
 {% if form.has_resume %}<script src="{% static 'js/match-sort.js' %}"></script>{% endif %}
 {% endblock %}
