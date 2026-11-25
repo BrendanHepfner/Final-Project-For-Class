@@ -77,12 +77,39 @@ WSGI_APPLICATION = "django_project.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+def sqlite_init_command(folder):
+    """PRAGMAs to run on every new connection to a database in `folder`.
+
+    SQLite's defaults (a 2 MB cache, no memory mapping) are slow for a database this size:
+      mmap_size      read the file through the operating system's cache (up to 1 GB)
+      cache_size     up to 32 MB of pages per connection (negative = KB)
+      temp_store     sort in memory instead of in temporary files
+    WAL mode lets pages load while the job fetcher writes. It keeps recent changes in
+    db.sqlite3-wal, so it is not used in folders that aren't purely local: a network drive, or
+    OneDrive, which would sync the two files separately.
+    """
+    pragmas = ["mmap_size=1073741824", "cache_size=-32000", "temp_store=MEMORY"]
+    folder = Path(folder).resolve()
+    synced = [os.environ.get(name) for name in ("OneDrive", "OneDriveConsumer", "OneDriveCommercial")]
+    if not str(folder).startswith("\\\\") and not any(s and folder.is_relative_to(Path(s).resolve()) for s in synced):
+        # synchronous=NORMAL is safe with WAL: a power cut can lose the last moment's
+        # changes but can't damage the database.
+        pragmas += ["journal_mode=WAL", "synchronous=NORMAL", "journal_size_limit=67108864"]
+    return ";".join(f"PRAGMA {p}" for p in pragmas)
+
+
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
         # The job fetcher writes from a background thread; wait for locks instead of failing.
-        "OPTIONS": {"timeout": 20},
+        "OPTIONS": {
+            "timeout": 20,
+            # Transactions wait for their turn to write when they start. The default waits at
+            # the first write, which fails at once if someone else wrote in the meantime.
+            "transaction_mode": "IMMEDIATE",
+            "init_command": sqlite_init_command(BASE_DIR),
+        },
     }
 }
 
