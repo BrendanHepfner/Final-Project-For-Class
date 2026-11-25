@@ -7,54 +7,57 @@ See JOB_DATA.md ("Resumes and match scores") and score.py for the formula.
     fits[posting_id]["score"]          # 0-100 pairing score
     fits[posting_id]["skills_missing"] # skills the posting asks for that the resume lacks
 """
-import copy
-import hashlib
-
-from django.core.cache import cache
-
 from .features import compute, fill_match_features  # noqa: F401
-from .score import ROW_FIELDS, combine, local_scores, resume_skills  # noqa: F401
+from .index import ROW_FIELDS, Columns, get_index
+from .score import resume_skills, score_columns  # noqa: F401
 
-CACHE_SECONDS = 600
+# Most postings to index on the fly for one search (2 ms each). Only a first download has more;
+# the rest go without a score until it finishes.
+MAX_ON_THE_FLY = 300
 CHUNK = 900  # keeps each IN (...) under SQLite's variable limit
 
 
 def load_rows(ids):
-    """ROW_FIELDS for each posting id. Postings not indexed yet are indexed on the fly
-    (not saved; the next refresh saves them)."""
+    """ROW_FIELDS for each posting id. Postings with no match features yet get them on the
+    fly (not saved; the next refresh saves them), but no more than MAX_ON_THE_FLY of them."""
     from ..models import JobPosting
 
     rows, missing = [], []
     for start in range(0, len(ids), CHUNK):
         for row in JobPosting.objects.filter(pk__in=ids[start:start + CHUNK]).values(*ROW_FIELDS):
             (missing if row["skills"] is None or row["match_terms"] is None else rows).append(row)
-    if missing:
-        text = {pk: (title, desc) for pk, title, desc in
-                JobPosting.objects.filter(pk__in=[r["id"] for r in missing]).values_list("pk", "title", "description")}
-        hashes = {}
-        for row in missing:
-            row["skills"], row["match_terms"] = compute(*text[row["id"]], hashes)
+    place = {pk: i for i, pk in enumerate(ids)}  # the first results matter most
+    missing = sorted(missing, key=lambda row: place[row["id"]])[:MAX_ON_THE_FLY]
+    hashes = {}
+    for start in range(0, len(missing), CHUNK):
+        chunk = {row["id"]: row for row in missing[start:start + CHUNK]}
+        for pk, title, description in JobPosting.objects.filter(pk__in=list(chunk)).values_list(
+                "pk", "title", "description"):
+            row = chunk[pk]
+            row["skills"], row["match_terms"] = compute(title, description, hashes)
             rows.append(row)
     for row in rows:
         row["match_terms"] = bytes(row["match_terms"])
     return rows
 
 
-def _cache_key(ids, resume, query, entry_level):
-    sig = hashlib.md5(f"{','.join(map(str, ids))}|{query}|{entry_level}".encode()).hexdigest()
-    return f"jobfinder:fits:{resume.pk}:{resume.updated_at.timestamp()}:{sig}"
-
-
 def score_results(ids, resume, query="", entry_level=False):
     """Pairing scores for the postings `ids` (a search's results) against `resume`.
 
-    Returns {posting id: dict with score, resume_score, keyword_score, salary_score,
-    skills_matched, skills_missing, flags}. Cached for 10 minutes per (resume version,
-    result set, query), so paging through results doesn't recompute it.
+    Returns a mapping {posting id: dict with score, resume_score, keyword_score,
+    salary_score, skills_matched, skills_missing, flags} (score.Fits). Each dict is made
+    when it is looked up; to sort many postings use fits.score(id) instead.
     """
-    key = _cache_key(ids, resume, query, entry_level)
-    local = cache.get(key)
-    if local is None:
-        local = local_scores(load_rows(ids), resume, query, entry_level)
-        cache.set(key, local, CACHE_SECONDS)
-    return combine(copy.deepcopy(local), entry_level)
+    import numpy as np
+
+    index = get_index()
+    wanted = np.array(ids, dtype=np.int64)
+    at, known = index.locate(wanted)
+    extra = load_rows(wanted[~known].tolist())
+    cosines, extra_cosines = index.cosines(resume.match_terms, [r["match_terms"] for r in extra])
+    columns = index.columns.take(at[known])
+    cosines = cosines[at[known]]
+    if extra:
+        columns = columns.extend(Columns.from_rows(extra))
+        cosines = np.concatenate([cosines, extra_cosines])
+    return score_columns(columns, cosines, resume, query, entry_level)

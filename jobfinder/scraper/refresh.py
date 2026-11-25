@@ -5,7 +5,8 @@ Entry points (all re-exported from jobfinder.scraper):
     refresh_in_background_if_stale()       called by the search page
     search_keyword_sources(query, location, keys=...)  live keyword search on keyed APIs
     refresh_company_ratings(companies)     Glassdoor ratings for the given companies
-    ratings_for_results(companies, keys)   same, for one page of search results
+
+Pages never call the last two directly: they start them with background.py.
 """
 import json
 import logging
@@ -19,10 +20,11 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from ..models import Company, CompanyBoard, JobFetchLog, JobPosting
-from . import glassdoor, sources
+from . import glassdoor, sources, worker
 from .conf import resolve_keys, setting
 from .dedupe import mark_duplicates
 from ..matching.features import fill_match_features
+from ..matching.index import mark_changed, refresh_index
 from .store import save_jobs
 
 log = logging.getLogger("jobfinder.scraper")
@@ -183,7 +185,7 @@ def refresh_github_lists(force=False, report=None, dedupe=True):
 def refresh_all(force=False, report=None):
     """Everything that doesn't need search keywords: company boards + Remotive, then one
     duplicate pass. (Glassdoor ratings are not fetched here, only for search results;
-    see ratings_for_results.)"""
+    see background.start_ratings.)"""
     report = report or (lambda msg: None)
     sync_companies_file()
     summary = refresh_boards(force=force, report=report, dedupe=False)
@@ -192,6 +194,9 @@ def refresh_all(force=False, report=None):
     summary["duplicates"] = mark_duplicates()
     report(f"  {summary['duplicates']} duplicate postings hidden from search")
     summary["indexed"] = fill_match_features(report=report)
+    # Postings can also close, reopen, or stop being duplicates without their text changing.
+    mark_changed()
+    refresh_index()
     return summary
 
 
@@ -253,32 +258,20 @@ def refresh_company_ratings(companies=None, keys=None, limit=None, report=None):
     return summary
 
 
-def ratings_for_results(companies, keys):
-    """Fetch Glassdoor ratings for the companies behind a page of search results.
-
-    Only companies with no rating checked in the last RATING_CACHE_DAYS are asked about
-    (so repeat searches cost no API calls), at most RATINGS_PER_SEARCH per page, in
-    parallel with the short search timeout. Returns {company_id: fresh Company} for
-    the ones looked up, so the caller can show the new ratings right away.
-    """
-    if not glassdoor.is_configured(keys):
-        return {}
-    ids = list(companies_needing_ratings([c for c in companies if c]).values_list("pk", flat=True)[
-        :setting("RATINGS_PER_SEARCH")])
-    if not ids:
-        return {}
-    refresh_company_ratings(companies=ids, keys=keys)
-    return Company.objects.in_bulk(ids)
-
-
 # ---------------------------------------------------------------- background refresh
 
+# A refresh isn't started again within this long, even if it left something stale (a site
+# that is down, say).
+RESTART_MINUTES = 5
+
 _lock = threading.Lock()
-_thread = None
+_process = None     # the refresh, when it runs as its own process (the usual way: worker.py)
+_thread = None      # the same on a thread, when it can't
+_started = None     # when the last one started
 
 
 def is_refreshing():
-    return _thread is not None and _thread.is_alive()
+    return (_process is not None and _process.poll() is None) or (_thread is not None and _thread.is_alive())
 
 
 def _run_in_background():
@@ -292,17 +285,20 @@ def _run_in_background():
 
 
 def refresh_in_background_if_stale():
-    """Start refresh_all() on a background thread if boards are out of date.
+    """Start refresh_all() in the background (in its own process) if boards are out of date.
 
     Returns True while a refresh is running, so the page can say results are updating.
     Does nothing (returns False) when settings.JOB_FETCH["AUTO_REFRESH"] is False.
     """
-    global _thread
+    global _process, _thread, _started
     if not setting("AUTO_REFRESH"):
         return False
     with _lock:
         if is_refreshing():
             return True
+        now = timezone.now()
+        if _started and now - _started < timedelta(minutes=RESTART_MINUTES):
+            return False
         if not CompanyBoard.objects.exists():
             sync_companies_file()  # first run on a new database
         remotive_due = setting("ENABLE_REMOTIVE") and not _fresh_log("remotive")
@@ -311,6 +307,13 @@ def refresh_in_background_if_stale():
         index_due = JobPosting.objects.filter(is_active=True, skills__isnull=True).exists()
         if not stale_boards() and not remotive_due and not github_due and not index_due:
             return False
+        _started = now
+        if not connection.is_in_memory_db():  # another process couldn't see the tests' database
+            try:
+                _process = worker.start()
+                return True
+            except OSError:
+                log.exception("could not start the refresh process; using a thread")
         _thread = threading.Thread(target=_run_in_background, name="job-refresh", daemon=True)
         _thread.start()
         return True
@@ -318,20 +321,32 @@ def refresh_in_background_if_stale():
 
 # ---------------------------------------------------------------- keyword APIs
 
+def normalize_search(query, location=""):
+    """(query, location) the way JobFetchLog stores them."""
+    return (query or "").strip().lower()[:200], (location or "").strip().lower()[:200]
+
+
 def search_keyword_sources(query, location="", force=False, keys=None):
     """Ask Adzuna / USAJOBS / JSearch / Glassdoor (whichever have keys) for `query`.
 
     `keys` is a dict from conf.resolve_keys(); defaults to the configured keys.
     Results are saved as JobPosting rows, so the normal search query picks them up.
     The same (source, query, location) is only asked once per QUERY_CACHE_HOURS.
-    Returns {source: "N postings" | "cached" | "error: ..."}.
+    Returns {source: "N postings" | "cached" | "error: ..."}. Waits for every source, so
+    pages use background.start_keyword_search instead.
     """
+    return run_keyword_search(query, location, force, keys)[0]
+
+
+def run_keyword_search(query, location="", force=False, keys=None):
+    """search_keyword_sources, returning (status, number of new postings)."""
     keys = keys if keys is not None else resolve_keys()
-    query, location = (query or "").strip().lower()[:200], (location or "").strip().lower()[:200]
+    query, location = normalize_search(query, location)
     names = sources.configured_keyword_sources(keys)
     if not query or not names:
-        return {}
+        return {}, 0
     status = {}
+    created = updated = 0
     todo = []
     for name in names:
         if not force and _fresh_log(name, query, location, setting("QUERY_CACHE_HOURS")):
@@ -339,7 +354,7 @@ def search_keyword_sources(query, location="", force=False, keys=None):
         else:
             todo.append(name)
     if not todo:
-        return status
+        return status, 0
 
     http = sources.session(timeout=setting("SEARCH_TIMEOUT"))
     with ThreadPoolExecutor(max_workers=len(todo)) as pool:
@@ -356,17 +371,19 @@ def search_keyword_sources(query, location="", force=False, keys=None):
                                            fetched_at=stamp, error=str(e)[:500])
                 status[name] = f"error: {str(e)[:120]}"
                 continue
-            save_jobs(jobs, seen_at=stamp)
+            c, u = save_jobs(jobs, seen_at=stamp)
+            created, updated = created + c, updated + u
             JobFetchLog.objects.create(source=name, query=query, location=location,
                                        fetched_at=stamp, job_count=len(jobs))
             status[name] = f"{len(jobs)} postings"
 
     # Keyword results aren't re-checked like boards are, so hide ones nobody has seen in a while.
     cutoff = timezone.now() - timedelta(days=setting("KEYWORD_RESULT_DAYS"))
-    JobPosting.objects.filter(
+    closed = JobPosting.objects.filter(
         source__in=list(sources.KEYWORD_SOURCES), is_active=True, last_seen__lt=cutoff
     ).update(is_active=False)
-    # New aggregator results often repeat postings we already have from company boards.
-    mark_duplicates()
-    fill_match_features()
-    return status
+    if created or updated or closed:
+        # New aggregator results often repeat postings we already have from company boards.
+        mark_duplicates()
+        fill_match_features()
+    return status, created

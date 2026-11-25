@@ -1,8 +1,15 @@
 __pycache__/
 *.pyc
 db.sqlite3
+# SQLite's companion files (WAL mode)
+*.sqlite3-wal
+*.sqlite3-shm
+# Saved match index (jobfinder/matching/index.py). Rebuilt when missing.
+match_index.npz*
+.venv/
 # Uploaded resumes (personal data). Never commit.
 media/
+
 
 # PyInstaller output
 build/

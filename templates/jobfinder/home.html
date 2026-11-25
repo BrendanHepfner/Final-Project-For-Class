@@ -82,7 +82,7 @@
         <div class="card card-body reveal">
           <h2 class="h6 mb-3">Your applications</h2>
           {% for label, count in status_counts %}
-            <div class="d-flex justify-content-between small mb-2"><span>{{ label }}</span><strong>{{ count }}</strong></div>
+            <div class="d-flex justify-content-between small mb-2"><span>{{ label }}</span><strong data-status-count="{{ label }}">{{ count }}</strong></div>
           {% endfor %}
           <a class="text-link small mt-1" href="{% url 'jobfinder:tracker' %}">Go to Saved Jobs</a>
         </div>
