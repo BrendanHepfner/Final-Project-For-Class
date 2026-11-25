@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
@@ -266,7 +268,16 @@ class JobPosting(models.Model):
 
     class Meta:
         ordering = ["-date_posted", "title"]
-        indexes = [models.Index(fields=["source", "is_active"])]
+        indexes = [
+            models.Index(fields=["source", "is_active"]),
+            # Everything search needs to filter and sort open postings, in its default order,
+            # so listing them never reads the (wide) table itself.
+            models.Index(
+                name="search_listing",
+                fields=["is_active", "duplicate_of", "-date_posted", "title", "expires_at", "job_type", "work_arrangement",
+                        "experience_level", "location", "company", "salary_max", "salary_min", "employer"],
+            ),
+        ]
 
     def __str__(self):
         return f"{self.title} at {self.company}"
@@ -306,6 +317,17 @@ class JobPosting(models.Model):
             style,
             date_format(self.expires_at, "M j"),
         )
+
+
+def random_token():
+    return uuid.uuid4().hex
+
+
+class MatchIndexState(models.Model):
+    """One row (pk 1) telling whether the saved match index is current (matching/index.py)."""
+
+    database = models.CharField(max_length=32, default=random_token)  # never changes
+    token = models.CharField(max_length=32, default=random_token)  # new whenever postings change
 
 
 class Application(models.Model):

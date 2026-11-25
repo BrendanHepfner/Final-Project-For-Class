@@ -62,17 +62,21 @@ terms of use don't allow. It's off unless someone sets it up (see §5).
 ```
 User hits /search/?q=data+analyst&location=Denver
    │
-   ├─ 1. Are company boards older than 6 h?  ──yes──►  start background thread:
+   ├─ 1. Are company boards older than 6 h?  ──yes──►  start background process:
    │                                                      download boards + Remotive + GitHub lists
    │                                                      → save to JobPosting
    ├─ 2. Keyed APIs configured (API key env vars set)?
-   │        ──yes──►  ask Adzuna/USAJOBS/JSearch/Glassdoor for "data analyst"
-   │                  → save to JobPosting (skipped if cached)
+   │        ──yes──►  start background thread: ask Adzuna/USAJOBS/JSearch/Glassdoor for
+   │                  "data analyst" → save to JobPosting (skipped if cached)
    ├─ 3. Query JobPosting (is_active, keywords, filters) → paginate (25 per page)
    ├─ 4. Glassdoor configured?  ──yes──►  for companies on THIS page with no rating
-   │                                      (or one older than 30 days): look it up,
-   │                                      save it on the Company row
-   └─ 5. Render, with each company's star rating next to its postings
+   │                                      (or one older than 30 days): start background
+   │                                      thread: look it up, save it on the Company row (*)
+   ├─ 5. Render now, with the ratings already saved
+   └─ 6. Browser (static/js/live-updates.js) asks /search/updates/ until the threads finish:
+         adds the new ratings, and a "Show them" link if new postings were saved
+   (*) Steps 2 and 4 really start at the first /search/updates/ request, so a page that is only
+       loaded ahead of time (static/js/prefetch.js) costs no API calls.
 ```
 
 The search page itself only reads the database. The fetcher writes new rows into the
@@ -96,6 +100,8 @@ jobfinder/
     ├── sites.py                 find the job board behind a careers URL (profile page)
     ├── enrich.py                regexes that guess salary, years, degree, level...
     ├── store.py                 save standard dicts as JobPosting + Company rows
+    ├── worker.py                runs the full refresh as its own process
+    ├── background.py            runs outside lookups on threads so pages don't wait
     └── refresh.py               orchestration: which sources, when, background threads
 ```
 
@@ -386,7 +392,8 @@ from jobfinder import scraper
 scraper.refresh_all()                                  # boards + Remotive + GitHub lists
 scraper.refresh_all(force=True)
 scraper.refresh_boards(boards=[board1, board2])
-scraper.search_keyword_sources("nurse", "Missoula")   # keyed APIs only
+scraper.search_keyword_sources("nurse", "Missoula")   # keyed APIs only (waits for them)
+scraper.start_keyword_search("nurse", "Missoula")     # the same on a background thread
 scraper.refresh_in_background_if_stale()               # what /search/ calls
 ```
 
@@ -457,14 +464,19 @@ The fetcher never touches rows without an `external_id`.
 3. **Salary is yearly USD.** Compare `salary_min`/`salary_max` as numbers; show `salary_display`.
 4. **Use `external_id` to identify a job across refreshes.** `id` stays the same too, but
    only within your own database. Teammates' databases have different ids.
-5. **Search loads the whole description column** (about 140 MB of text). A keyword search takes
-   1–2 s on SQLite. For something faster, filter on `title` first.
+5. **Search keywords with `fulltext.keyword_filters(q)`** (`jobfinder/fulltext.py`), not
+   `description__icontains`, which reads about 140 MB of text. It uses an SQLite full-text index
+   (`jobfinder_fts`) that triggers keep in sync. A word matches words that start with it: "sql"
+   finds "SQLite" but not "MySQL". Job lists should also skip the long columns, as
+   `views._cards()` does.
 6. **Tests must not hit the network.** Use
    `@override_settings(JOB_FETCH={"AUTO_REFRESH": False, "ENABLE_REMOTIVE": False, "GITHUB_LISTS": []})` and
    mock `jobfinder.scraper.sources.fetch_board` (see `jobfinder/tests.py` for examples).
-7. **With Glassdoor on, the first search that shows a new company is slower.** Lookups run in
-   parallel while the page loads, and each request is capped at `SEARCH_TIMEOUT`. Later
-   searches use the cached rating.
+7. **Pages never wait for outside APIs** (`scraper/background.py`). A new company's rating or
+   a new search's postings show up a few seconds after the page does. A source that fails is
+   left alone for 5 minutes. In tests, mock `background._spawn`.
+   The database runs in WAL mode (settings.sqlite_init_command): `db.sqlite3-wal` and `-shm` belong
+   to it. Stop the app before copying `db.sqlite3`, or copy all three.
 8. **Remotive** asks API users to credit them and to call no more than a few times a day.
    We fetch it every 6 hours and show "Source: Remotive" on each posting.
 
@@ -532,8 +544,18 @@ salary     = pay percentile among the results that list pay (35 if not listed)
 ```
 
 The similarity is relative to the other results, like the prototype, so the same posting can
-score differently in different searches. `documents/tests.py` checks the numbers against a
-copy of the prototype's code.
+score differently in different searches. Word rarity (the IDF) is measured over every open
+posting. The prototype measured it over the results only, so in a filtered search scores can
+differ from it, usually by a point or two. `documents/tests.py` checks the numbers
+against a copy of the prototype's code.
+
+### The match index (`jobfinder/matching/index.py`)
+
+Scoring reads an in-memory index of every open posting instead of the database. It is saved as
+`match_index.npz` next to the database (git-ignored, safe to delete: it is rebuilt). Refreshes
+and admin edits mark it out of date (`MatchIndexState`); then a background thread rebuilds it
+while searches use the old one. If you change postings with `.update()` or `bulk_update()`,
+call `matching.index.mark_changed()` afterward.
 
 ### Clicking skills to fix them
 
@@ -552,9 +574,7 @@ back the resume's full skill list, so every chip on the page updates at once
   "Parse again" starts over and clears them.
 - In code: `documents.services.set_skill(resume, "rust", have=True)`.
 
-Search sorts by **Best match** by default once the user has a resume. Scores for a search
-are cached for 10 minutes, so paging is instant; the first page of a 9k-result search takes
-about 1.5 s more than without a resume.
+Search sorts by **Best match** by default once the user has a resume.
 
 ### Using it in code
 
@@ -567,7 +587,7 @@ resume = primary_resume(request.user)            # None if they haven't uploaded
 ids = list(JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True,
                                      title__icontains="intern").values_list("pk", flat=True))
 fits = matching.score_results(ids, resume, query="intern")
-best = sorted(ids, key=lambda pk: -fits[pk]["score"])[:10]
+best = sorted(ids, key=lambda pk: -fits.score(pk))[:10]
 fits[best[0]]   # {"score", "resume_score", "keyword_score", "salary_score",
                 #  "skills_matched", "skills_missing", "flags"}
 

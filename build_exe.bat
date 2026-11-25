@@ -34,8 +34,9 @@ rem PyInstaller copies db.sqlite3 into the program. That is YOUR database (accou
 rem hashes), so remove it. The program makes a fresh, empty one the first time it runs.
 del /q "dist\UMJobHelper\_internal\db.sqlite3" 2>nul
 del /q "dist\UMJobHelper\db.sqlite3" 2>nul
+del /q "dist\UMJobHelper\_internal\db.sqlite3-*" "dist\UMJobHelper\_internal\match_index.npz" 2>nul
 
 echo.
 echo Done: dist\UMJobHelper\UMJobHelper.exe
 echo Before zipping the folder to share it, run the program once ONLY if you want to test it,
-echo then delete db.sqlite3, media, secret_key.txt, UMJobHelper.log and webview-data from it.
+echo then delete db.sqlite3 (and -wal, -shm), match_index.npz, media, secret_key.txt, UMJobHelper.log and webview-data from it.

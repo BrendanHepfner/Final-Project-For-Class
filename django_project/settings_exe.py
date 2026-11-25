@@ -5,7 +5,8 @@ development server, so this turns debug mode off and lets WhiteNoise serve the C
 JavaScript and icons. All of the app's files live next to the .exe:
 
     UMJobHelper.exe
-    db.sqlite3        the database (created on first run)
+    db.sqlite3        the database (created on first run), with db.sqlite3-wal and -shm while running
+    match_index.npz   saved match index (rebuilt when missing)
     media/            uploaded resumes
     secret_key.txt    this install's private key (created on first run)
     UMJobHelper.log   errors, since the exe has no console window to print them in
@@ -26,6 +27,9 @@ APP_DIR = Path(_APP_DIR_OVERRIDE) if _APP_DIR_OVERRIDE else (Path(sys.executable
 if FROZEN or _APP_DIR_OVERRIDE:
     # Data goes next to the .exe, not inside the bundle folder that holds the code.
     DATABASES["default"]["NAME"] = APP_DIR / "db.sqlite3"  # noqa: F405
+    DATABASES["default"]["OPTIONS"]["init_command"] = sqlite_init_command(APP_DIR)  # noqa: F405
+    # Keep each server thread's connection (and what it has cached) open between pages.
+    DATABASES["default"]["CONN_MAX_AGE"] = None  # noqa: F405
     MEDIA_ROOT = APP_DIR / "media"
 
     # Debug mode off: no stack traces in the browser. Only this PC can reach the app.
@@ -44,6 +48,11 @@ if FROZEN or _APP_DIR_OVERRIDE:
     MIDDLEWARE.insert(MIDDLEWARE.index("django.middleware.security.SecurityMiddleware") + 1,
                       "whitenoise.middleware.WhiteNoiseMiddleware")
     WHITENOISE_USE_FINDERS = True
+
+    # Files in static/vendor/ have their version in the folder name and never change, so the
+    # browser may keep them forever. (Upgrading a library means a new folder, so a new URL.)
+    def WHITENOISE_IMMUTABLE_FILE_TEST(path, url):
+        return "/vendor/" in url and not url.startswith("/static/admin/")
 
     # Errors go to a log file (there is no console to show them).
     LOGGING = {
