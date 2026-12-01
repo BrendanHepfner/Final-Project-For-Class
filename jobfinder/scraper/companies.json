@@ -86,5 +86,17 @@
   {"name": "ZoomInfo", "ats": "greenhouse", "slug": "zoominfo", "industry": "Sales Tech"},
   {"name": "Salesloft", "ats": "greenhouse", "slug": "salesloft", "industry": "Sales Tech"},
   {"name": "Outreach", "ats": "lever", "slug": "outreach", "industry": "Sales Tech"},
-  {"name": "Veeva Systems", "ats": "lever", "slug": "veeva", "industry": "Software"}
+  {"name": "Veeva Systems", "ats": "lever", "slug": "veeva", "industry": "Software"},
+  {"name": "Intermountain Health", "ats": "workday", "slug": "imh/intermountaincareers", "host": "imh.wd108.myworkdayjobs.com", "industry": "Healthcare"},
+  {"name": "First Interstate Bank", "ats": "workday", "slug": "fib/fibcareers", "host": "fib.wd1.myworkdayjobs.com", "industry": "Banking"},
+  {"name": "Workiva", "ats": "workday", "slug": "workiva/careers", "host": "workiva.wd503.myworkdayjobs.com", "industry": "Software"},
+  {"name": "Target", "ats": "workday", "slug": "target/targetcareers", "host": "target.wd5.myworkdayjobs.com", "industry": "Retail"},
+  {"name": "Amgen", "ats": "workday", "slug": "amgen/careers", "host": "amgen.wd1.myworkdayjobs.com", "industry": "Pharma & Biotech"},
+  {"name": "GSK", "ats": "workday", "slug": "gsk/GSKCareers", "host": "gsk.wd5.myworkdayjobs.com", "industry": "Pharma & Biotech"},
+  {"name": "Pfizer", "ats": "workday", "slug": "pfizer/pfizercareers", "host": "pfizer.wd1.myworkdayjobs.com", "industry": "Pharma & Biotech"},
+  {"name": "Boeing", "ats": "workday", "slug": "boeing/external_careers", "host": "boeing.wd1.myworkdayjobs.com", "industry": "Aerospace"},
+  {"name": "NVIDIA", "ats": "workday", "slug": "nvidia/NVIDIAExternalCareerSite", "host": "nvidia.wd5.myworkdayjobs.com", "industry": "Hardware"},
+  {"name": "Salesforce", "ats": "workday", "slug": "salesforce/External_Career_Site", "host": "salesforce.wd12.myworkdayjobs.com", "industry": "Software"},
+  {"name": "Capital One", "ats": "workday", "slug": "capitalone/capital_one", "host": "capitalone.wd12.myworkdayjobs.com", "industry": "Banking"},
+  {"name": "VF Corp (The North Face)", "ats": "workday", "slug": "vfc/vfc_careers", "host": "vfc.wd5.myworkdayjobs.com", "industry": "Retail"}
 ]
