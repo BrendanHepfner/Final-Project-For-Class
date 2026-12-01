@@ -1,3 +1,5 @@
+import heapq
+import re
 from datetime import timedelta
 from functools import wraps
 from urllib.parse import urlencode
@@ -113,7 +115,8 @@ def _suggestions(values):
 
 
 SUGGESTION_CACHE_SECONDS = 600
-SUGGESTION_LIMIT = 20
+# Autofill field -> most suggestions shown at once.
+SUGGESTION_LIMIT = {"title": 10, "location": 20}
 # Autofill field -> fewest characters typed before anything is suggested.
 SUGGESTION_MIN_CHARS = {"title": 2, "location": 3}
 
@@ -139,28 +142,45 @@ def _all_suggestions(field):
     return values
 
 
-def search_suggestions(request):
-    """/search/suggestions/?field=title&q=soft - autofill for the search boxes, as JSON.
+_WORD_RE = re.compile(r"[a-z0-9+#]+")
 
-    Separate from the search page so that page doesn't wait for it. Values that start
-    with the typed text come first, then values that contain it.
+
+def _closeness(value, typed, words):
+    """Sort key for a suggestion (smaller = closer), or None when it doesn't match.
+
+    It matches when every typed word appears in it, like the search itself (search_jobs
+    checks each word separately), so "software intern" finds "Software Engineering Intern".
+    Closest first: starts with the typed text, then contains it as typed, then more typed
+    words that begin a word, then shorter, then A-Z.
+    """
+    low = value.lower()
+    if not all(word in low for word in words):
+        return None
+    value_words = _WORD_RE.findall(low)
+    word_starts = sum(1 for word in words if any(w.startswith(word) for w in value_words))
+    return (not low.startswith(typed), typed not in low, -word_starts, len(low), low)
+
+
+def search_suggestions(request):
+    """/search/suggestions/?field=title&q=soft eng - autofill for the search boxes, as JSON.
+
+    Separate from the search page so that page doesn't wait for it. Returns the closest
+    matches first (see _closeness), at most SUGGESTION_LIMIT[field] of them.
     """
     field = request.GET.get("field")
     if field not in SUGGESTION_MIN_CHARS:
         return JsonResponse({"error": "field must be title or location"}, status=400)
-    typed = request.GET.get("q", "").strip().lower()
+    typed = " ".join(request.GET.get("q", "").lower().split())
     if len(typed) < SUGGESTION_MIN_CHARS[field]:
         return JsonResponse({"results": []})
-    starts, contains = [], []
-    for value in _all_suggestions(field):
-        low = value.lower()
-        if low.startswith(typed):
-            starts.append(value)
-            if len(starts) == SUGGESTION_LIMIT:
-                break
-        elif typed in low and len(contains) < SUGGESTION_LIMIT:
-            contains.append(value)
-    return JsonResponse({"results": (starts + contains)[:SUGGESTION_LIMIT]})
+    words = typed.split()
+    scored = (
+        (key, value)
+        for value in _all_suggestions(field)
+        if (key := _closeness(value, typed, words)) is not None
+    )
+    closest = heapq.nsmallest(SUGGESTION_LIMIT[field], scored, key=lambda pair: pair[0])
+    return JsonResponse({"results": [value for _, value in closest]})
 
 
 PAGE_SIZE = 25

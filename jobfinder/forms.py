@@ -11,7 +11,6 @@ class JobSearchForm(forms.Form):
         widget=forms.TextInput(
             attrs={
                 "placeholder": "Start typing a job title",
-                "list": "job-title-options",
                 "autocomplete": "off",
             }
         ),
@@ -21,7 +20,6 @@ class JobSearchForm(forms.Form):
         widget=forms.TextInput(
             attrs={
                 "placeholder": "Start typing a location",
-                "list": "location-options",
                 "autocomplete": "off",
             }
         ),
