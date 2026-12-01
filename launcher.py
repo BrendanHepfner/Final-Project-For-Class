@@ -20,6 +20,7 @@ that closing the window ends the program. If neither exists, a message says so.
 Running from source for testing:  set UMJOBHELPER_APP_DIR=<some folder>  then  python launcher.py
 """
 import ctypes
+import hashlib
 import os
 import subprocess
 import sys
@@ -104,11 +105,14 @@ def own_window():
 
 
 def already_running():
-    """True if another copy of the program is open (it is then brought to the front)."""
+    """True if this program is already open from the SAME folder (it is then brought to the front).
+    The lock is per folder because the folder holds the database: two windows on one database
+    would clash, but a copy of the program in another folder has its own database and is fine."""
     global _mutex
     if os.name != "nt":
         return False
-    _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "UMJobHelper-single-instance")
+    folder_id = hashlib.sha1(str(APP_DIR).lower().encode("utf-8")).hexdigest()[:16]
+    _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, f"UMJobHelper-{folder_id}")
     if ctypes.windll.kernel32.GetLastError() != 183:        # 183 = ERROR_ALREADY_EXISTS
         return False
     for hwnd, pid, cls, title in top_windows():             # the other copy's window (a WinForms window)

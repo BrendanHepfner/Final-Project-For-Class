@@ -269,6 +269,7 @@ _lock = threading.Lock()
 _process = None     # the refresh, when it runs as its own process (the usual way: worker.py)
 _thread = None      # the same on a thread, when it can't
 _started = None     # when the last one started
+_companies_stamp = None   # companies.json as last read (its modified time), so edits to it are picked up
 
 
 def is_refreshing():
@@ -291,7 +292,7 @@ def refresh_in_background_if_stale():
     Returns True while a refresh is running, so the page can say results are updating.
     Does nothing (returns False) when settings.JOB_FETCH["AUTO_REFRESH"] is False.
     """
-    global _process, _thread, _started
+    global _process, _thread, _started, _companies_stamp
     if not setting("AUTO_REFRESH"):
         return False
     with _lock:
@@ -300,8 +301,12 @@ def refresh_in_background_if_stale():
         now = timezone.now()
         if _started and now - _started < timedelta(minutes=RESTART_MINUTES):
             return False
-        if not CompanyBoard.objects.exists():
-            sync_companies_file()  # first run on a new database
+        # Add companies from companies.json: on a new database, and whenever the file has changed
+        # (someone added companies and pulled the update), not only the first time.
+        stamp = COMPANIES_FILE.stat().st_mtime_ns
+        if stamp != _companies_stamp or not CompanyBoard.objects.exists():
+            sync_companies_file()
+            _companies_stamp = stamp
         remotive_due = setting("ENABLE_REMOTIVE") and not _fresh_log("remotive")
         github_due = bool(setting("GITHUB_LISTS")) and not _fresh_log("github")
         # Postings saved before resume matching existed still need indexing.
