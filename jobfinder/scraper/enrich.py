@@ -1,7 +1,7 @@
 """Guess structured fields (pay, years of experience, degree, level, job type, clearance,
 on-site/remote) from a posting's title and description using regular expressions.
 
-Ported from JobFinderPrototype/app/enrich.py. Only fills fields the source left empty.
+Ported from the prototype's app/enrich.py (now only in git history). Only fills fields the source left empty.
 """
 import re
 
