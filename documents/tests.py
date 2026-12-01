@@ -1,7 +1,7 @@
 """Resume parsing, storage and the pairing score.
 
 The scoring tests compare against a straight copy of the prototype's code
-(JobFinderPrototype/app/search.py `_score` + run_search), so any change that makes the
+(the prototype's app/search.py `_score` + run_search, now in git history), so any change that makes the
 numbers drift from the prototype fails here.
 """
 import io
