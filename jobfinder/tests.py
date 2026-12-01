@@ -280,6 +280,27 @@ class SearchViewTests(TestCase):
         thread.return_value.start.assert_called_once()
         self.assertTrue(r.context["refreshing"])
 
+    def test_new_companies_in_the_file_are_added_to_an_existing_database(self):
+        """The file used to be read only when the database had no boards at all, so companies
+        added to companies.json later never reached anyone who already had a database."""
+        import json
+        import tempfile
+        from pathlib import Path
+
+        self.addCleanup(reset_refresh)
+        self.addCleanup(setattr, scraper.refresh, "_companies_stamp", None)
+        CompanyBoard.objects.create(name="Acme", ats="greenhouse", slug="acme")  # an existing database
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "companies.json"
+            file.write_text(json.dumps([
+                {"name": "Acme", "ats": "greenhouse", "slug": "acme"},
+                {"name": "Newco", "ats": "lever", "slug": "newco"},
+            ]), encoding="utf-8")
+            scraper.refresh._companies_stamp = None
+            with override_settings(JOB_FETCH={**NO_FETCH, "AUTO_REFRESH": True}),                     mock.patch.object(scraper.refresh, "COMPANIES_FILE", file),                     mock.patch("threading.Thread"):
+                self.client.get(reverse("jobfinder:search_jobs"))
+        self.assertTrue(CompanyBoard.objects.filter(slug="newco").exists())
+
     def test_background_refresh_is_a_process(self):
         self.addCleanup(reset_refresh)
         CompanyBoard.objects.create(name="Acme", ats="greenhouse", slug="acme")
