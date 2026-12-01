@@ -1,3 +1,18 @@
+<Folder layout>
+
+accounts/            custom user model, sign up / log in
+documents/           resume upload and parsing
+jobfinder/           job search, saved jobs, scraper/ (job sources), matching/ (resume match scores)
+django_project/      settings and root URLs (settings_exe.py is for the .exe)
+templates/           all HTML templates, one folder per app
+static/              CSS, JavaScript, icons, and vendor/ (Bootstrap, fonts)
+docs/                project proposal, prototype screenshot, presentation diagram, logo
+JOB_DATA.md          how job data is fetched, stored and scored
+build_exe.bat, launcher.py, requirements-exe.txt   build the Windows .exe
+db.sqlite3, media/   local only (git-ignored)
+
+
+
 <Sprint 3>
 
 Ben: Work on speeding up the job scrapers, and other aspects of the website. Find a way for it to scrape incrementally to keep times down. Add industry to the filter. Look into make the pages more responsive even if the data has not loaded in yet.
