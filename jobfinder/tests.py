@@ -343,6 +343,23 @@ class SuggestionTests(TestCase):
     def test_remote_locations_are_not_suggested(self):
         self.assertEqual(self.ask("location", "denver").json()["results"], ["Denver, CO"])
 
+    def test_every_typed_word_must_match_but_not_in_order(self):
+        save_jobs([job(5, title="Software Engineering Intern"), job(6, title="Marketing Intern")])
+        self.assertEqual(self.ask("title", "software intern").json()["results"],
+                         ["Software Engineering Intern"])
+        self.assertEqual(self.ask("title", "  ENGINEER   senior ").json()["results"],
+                         ["Senior Software Engineer"])
+        self.assertEqual(self.ask("title", "software nurse").json()["results"], [])
+
+    def test_at_most_ten_closest_titles(self):
+        save_jobs([job(10 + n, title=f"Data Analyst {'I' * n}") for n in range(1, 13)]
+                  + [job(30, title="Senior Data Analyst"), job(31, title="Big Data Analyst Lead")])
+        results = self.ask("title", "data analyst").json()["results"]
+        self.assertEqual(len(results), 10)
+        # Starts with the typed text, shortest first; titles that only contain it come after.
+        self.assertEqual(results[:3], ["Data Analyst I", "Data Analyst II", "Data Analyst III"])
+        self.assertNotIn("Senior Data Analyst", results)
+
     def test_short_text_and_unknown_field(self):
         self.assertEqual(self.ask("title", "s").json()["results"], [])
         self.assertEqual(self.ask("location", "de").json()["results"], [])
