@@ -508,7 +508,7 @@ Defaults live in `jobfinder/scraper/conf.py`.
 Users upload resumes on `/documents/resume/upload/` (linked from `/profile/`). Each resume is
 parsed into a profile and stored **in the same shape as the job data**, so the two compare
 directly. Search then gives every result a **match score** (0–100), using the same formula as
-the prototype (`JobFinderPrototype/app/search.py`).
+the prototype (`app/search.py`, now only in git history).
 
 ### `documents.Resume` (table `documents_resume`): one row per uploaded resume
 
