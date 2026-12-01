@@ -102,5 +102,6 @@
   {"name": "Northwestern Mutual", "ats": "smartrecruiters", "slug": "northwesternmutual", "industry": "Insurance"},
   {"name": "GlobalFoundries", "ats": "workday", "slug": "globalfoundries/External", "host": "globalfoundries.wd1.myworkdayjobs.com", "industry": "Hardware"},
   {"name": "ONEOK", "ats": "workday", "slug": "oneok/ONEOK", "host": "oneok.wd1.myworkdayjobs.com", "industry": "Energy"},
-  {"name": "Oxy", "ats": "workday", "slug": "oxy/Corporate", "host": "oxy.wd5.myworkdayjobs.com", "industry": "Energy"}
+  {"name": "Oxy", "ats": "workday", "slug": "oxy/Corporate", "host": "oxy.wd5.myworkdayjobs.com", "industry": "Energy"},
+  {"name": "Marathon Petroleum", "ats": "workday", "slug": "mpc/MPCCareers", "host": "mpc.wd1.myworkdayjobs.com", "industry": "Energy"}
 ]
