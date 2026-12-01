@@ -43,7 +43,8 @@ def sync_companies_file():
     for c in json.loads(COMPANIES_FILE.read_text(encoding="utf-8")):
         _, created = CompanyBoard.objects.get_or_create(
             ats=c["ats"], slug=c["slug"],
-            defaults={"name": c["name"], "industry": c.get("industry", "")},
+            defaults={"name": c["name"], "industry": c.get("industry", ""),
+                      "host": c.get("host", "")},  # Workday boards need their host
         )
         added += created
     return added

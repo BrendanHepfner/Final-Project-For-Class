@@ -15,6 +15,7 @@ Aggregators:
                 cached in JobFetchLog.
 """
 import logging
+import time
 from datetime import datetime, timedelta
 
 import requests
@@ -63,9 +64,19 @@ def _get_json(http, url, **kwargs):
     return r.json()
 
 
+RATE_LIMIT_WAITS = (2, 5, 10, 20)  # seconds to wait after each 429 before trying again
+
+
 def _post_json(http, url, **kwargs):
+    """POST and return JSON. Workday answers 429 when a big board is paged quickly,
+    so wait and retry (honouring Retry-After) instead of failing the whole board."""
     kwargs.setdefault("timeout", getattr(http, "job_timeout", setting("TIMEOUT")))
-    r = http.post(url, **kwargs)
+    for wait in RATE_LIMIT_WAITS + (None,):
+        r = http.post(url, **kwargs)
+        if r.status_code != 429 or wait is None:
+            break
+        retry_after = r.headers.get("Retry-After", "")
+        time.sleep(min(int(retry_after), 60) if retry_after.isdigit() else wait)
     r.raise_for_status()
     return r.json()
 
