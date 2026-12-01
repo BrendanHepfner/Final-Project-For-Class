@@ -114,6 +114,12 @@ h1, h2, h3, h4, h5, h6 { font-weight: 600; letter-spacing: -.01em; }
 .search-field input, .search-field .form-control { border: 0; outline: 0; box-shadow: none; background: transparent; padding: .8rem 0; width: 100%; color: var(--ink); }
 .search-field .form-control:focus { box-shadow: none; }
 .search-bar > .btn { margin: .4rem; }
+/* Autofill menu under the title / location box (static/js/search-suggestions.js). */
+.search-bar { position: relative; }
+.suggestion-menu { position: absolute; z-index: 1050; margin-top: .25rem; padding: .35rem; max-height: 22rem; overflow-y: auto; }
+.suggestion-menu .dropdown-item { border-radius: 6px; padding: .45rem .75rem; font-size: .95rem; white-space: normal; cursor: pointer; }
+.suggestion-menu .dropdown-item:hover:not(.active) { background: var(--um-blush); color: var(--um-maroon-deep); }
+.suggestion-menu .dropdown-item strong { font-weight: 700; }
 
 /* ---------- 8. Job cards (home page AND search results) ----------
    One card:  [ring or letter]  Title                          [>]
