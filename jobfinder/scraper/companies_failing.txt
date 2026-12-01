@@ -1,0 +1,41 @@
+Companies moved out of companies.json because their last refresh_jobs download failed (2026-12-01).
+To restore one, paste its line back into companies.json and keep the commas valid.
+
+== 429 Too Many Requests (rate limited; the board may work later): 30 ==
+# NOTE (2026-12-01): Claude turned off is_active for all 30 companies in the 429 section below,
+# in the local db.sqlite3 only, so refresh_jobs skips them. To turn one back on, check
+# is_active in Django admin and paste its line back into companies.json.
+{"name": "Intermountain Health", "ats": "workday", "slug": "imh/intermountaincareers", "host": "imh.wd108.myworkdayjobs.com", "industry": "Healthcare"},
+{"name": "Target", "ats": "workday", "slug": "target/targetcareers", "host": "target.wd5.myworkdayjobs.com", "industry": "Retail"},
+{"name": "Amgen", "ats": "workday", "slug": "amgen/careers", "host": "amgen.wd1.myworkdayjobs.com", "industry": "Pharma & Biotech"},
+{"name": "GSK", "ats": "workday", "slug": "gsk/GSKCareers", "host": "gsk.wd5.myworkdayjobs.com", "industry": "Pharma & Biotech"},
+{"name": "Pfizer", "ats": "workday", "slug": "pfizer/pfizercareers", "host": "pfizer.wd1.myworkdayjobs.com", "industry": "Pharma & Biotech"},
+{"name": "Boeing", "ats": "workday", "slug": "boeing/external_careers", "host": "boeing.wd1.myworkdayjobs.com", "industry": "Aerospace"},
+{"name": "NVIDIA", "ats": "workday", "slug": "nvidia/NVIDIAExternalCareerSite", "host": "nvidia.wd5.myworkdayjobs.com", "industry": "Hardware"},
+{"name": "Salesforce", "ats": "workday", "slug": "salesforce/External_Career_Site", "host": "salesforce.wd12.myworkdayjobs.com", "industry": "Software"},
+{"name": "Capital One", "ats": "workday", "slug": "capitalone/capital_one", "host": "capitalone.wd12.myworkdayjobs.com", "industry": "Banking"},
+{"name": "VF Corp (The North Face)", "ats": "workday", "slug": "vfc/vfc_careers", "host": "vfc.wd5.myworkdayjobs.com", "industry": "Retail"},
+{"name": "One Sky Health (Logan Health & Billings Clinic)", "ats": "workday", "slug": "loganhealth/one_sky_careers", "host": "loganhealth.wd1.myworkdayjobs.com", "industry": "Healthcare"},
+{"name": "Benefis Health System", "ats": "workday", "slug": "benefis/BHS", "host": "benefis.wd1.myworkdayjobs.com", "industry": "Healthcare"},
+{"name": "HCSC (Blue Cross Blue Shield of Montana)", "ats": "workday", "slug": "hcsc/HCSC_External", "host": "hcsc.wd1.myworkdayjobs.com", "industry": "Insurance"},
+{"name": "Micron", "ats": "workday", "slug": "micron/External", "host": "micron.wd1.myworkdayjobs.com", "industry": "Hardware"},
+{"name": "Jabil", "ats": "workday", "slug": "jabil/Jabil_Careers", "host": "jabil.wd5.myworkdayjobs.com", "industry": "Hardware"},
+{"name": "CrowdStrike", "ats": "workday", "slug": "crowdstrike/crowdstrikecareers", "host": "crowdstrike.wd5.myworkdayjobs.com", "industry": "Cybersecurity"},
+{"name": "eBay", "ats": "workday", "slug": "ebay/apply", "host": "ebay.wd5.myworkdayjobs.com", "industry": "Consumer Tech"},
+{"name": "Northrop Grumman", "ats": "workday", "slug": "ngc/Northrop_Grumman_External_Site", "host": "ngc.wd1.myworkdayjobs.com", "industry": "Defense & Autonomy"},
+{"name": "Leidos", "ats": "workday", "slug": "leidos/External", "host": "leidos.wd5.myworkdayjobs.com", "industry": "Defense & Autonomy"},
+{"name": "AeroVironment", "ats": "workday", "slug": "avav/avav", "host": "avav.wd1.myworkdayjobs.com", "industry": "Defense & Autonomy"},
+{"name": "M&T Bank", "ats": "workday", "slug": "mtb/MTB", "host": "mtb.wd5.myworkdayjobs.com", "industry": "Banking"},
+{"name": "Mastercard", "ats": "workday", "slug": "mastercard/CorporateCareers", "host": "mastercard.wd1.myworkdayjobs.com", "industry": "Fintech"},
+{"name": "CVS Health", "ats": "workday", "slug": "cvshealth/CVS_Health_Careers", "host": "cvshealth.wd1.myworkdayjobs.com", "industry": "Healthcare"},
+{"name": "Humana", "ats": "workday", "slug": "humana/Humana_External_Career_Site", "host": "humana.wd5.myworkdayjobs.com", "industry": "Insurance"},
+{"name": "Alcon", "ats": "workday", "slug": "alcon/careers_alcon", "host": "alcon.wd5.myworkdayjobs.com", "industry": "Medical Devices"},
+{"name": "GE Vernova", "ats": "workday", "slug": "gevernova/Vernova_ExternalSite", "host": "gevernova.wd5.myworkdayjobs.com", "industry": "Energy"},
+{"name": "American Electric Power", "ats": "workday", "slug": "aep/AEPCareerSite", "host": "aep.wd1.myworkdayjobs.com", "industry": "Energy"},
+{"name": "T-Mobile", "ats": "workday", "slug": "tmobile/External", "host": "tmobile.wd1.myworkdayjobs.com", "industry": "Telecom"},
+{"name": "Kohl's", "ats": "workday", "slug": "kohls/kohlscareers", "host": "kohls.wd504.myworkdayjobs.com", "industry": "Retail"},
+{"name": "J.B. Hunt", "ats": "workday", "slug": "jbhunt/Careers", "host": "jbhunt.wd501.myworkdayjobs.com", "industry": "Logistics"},
+
+== 404 Not Found (board address may have changed or been removed): 2 ==
+{"name": "Shield AI", "ats": "ashby", "slug": "shieldai", "industry": "Defense & Autonomy"},
+{"name": "Cursor", "ats": "ashby", "slug": "cursor", "industry": "Software"},
