@@ -98,5 +98,13 @@
   {"name": "NVIDIA", "ats": "workday", "slug": "nvidia/NVIDIAExternalCareerSite", "host": "nvidia.wd5.myworkdayjobs.com", "industry": "Hardware"},
   {"name": "Salesforce", "ats": "workday", "slug": "salesforce/External_Career_Site", "host": "salesforce.wd12.myworkdayjobs.com", "industry": "Software"},
   {"name": "Capital One", "ats": "workday", "slug": "capitalone/capital_one", "host": "capitalone.wd12.myworkdayjobs.com", "industry": "Banking"},
-  {"name": "VF Corp (The North Face)", "ats": "workday", "slug": "vfc/vfc_careers", "host": "vfc.wd5.myworkdayjobs.com", "industry": "Retail"}
+  {"name": "VF Corp (The North Face)", "ats": "workday", "slug": "vfc/vfc_careers", "host": "vfc.wd5.myworkdayjobs.com", "industry": "Retail"},
+  {"name": "onX", "ats": "greenhouse", "slug": "onxmaps", "industry": "Software"},
+  {"name": "Submittable", "ats": "greenhouse", "slug": "submittable", "industry": "Software"},
+  {"name": "One Sky Health (Logan Health & Billings Clinic)", "ats": "workday", "slug": "loganhealth/one_sky_careers", "host": "loganhealth.wd1.myworkdayjobs.com", "industry": "Healthcare"},
+  {"name": "Benefis Health System", "ats": "workday", "slug": "benefis/BHS", "host": "benefis.wd1.myworkdayjobs.com", "industry": "Healthcare"},
+  {"name": "Morrison-Maierle", "ats": "greenhouse", "slug": "morrisonmaierle", "industry": "Engineering"},
+  {"name": "Missoula County", "ats": "workday", "slug": "missoulacounty/MSCO", "host": "missoulacounty.wd12.myworkdayjobs.com", "industry": "Government"},
+  {"name": "HCSC (Blue Cross Blue Shield of Montana)", "ats": "workday", "slug": "hcsc/HCSC_External", "host": "hcsc.wd1.myworkdayjobs.com", "industry": "Insurance"},
+  {"name": "Federal Reserve", "ats": "workday", "slug": "rb/FRS", "host": "rb.wd5.myworkdayjobs.com", "industry": "Banking"}
 ]
