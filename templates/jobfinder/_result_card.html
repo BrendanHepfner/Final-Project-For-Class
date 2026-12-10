@@ -14,7 +14,7 @@
       {{ job.company }}
       <span data-company-rating="{{ job.employer_id|default:'' }}">{% include "jobfinder/_rating.html" with company=job.employer %}</span>
     </span>
-    {% if job.location %}<span class="d-block small text-body-secondary">{{ job.location }}</span>{% endif %}
+    {% if job.location %}<span class="d-block small text-body-secondary">{{ job.location }}{% if job.distance_label %} &middot; <span class="job-distance">{{ job.distance_label }}</span>{% endif %}</span>{% endif %}
     <span class="job-tags">
       {% if job.fit %}<span class="pill pill-match match-score-pill" title="Match score: {{ job.fit.score }} / 100">{{ job.fit.score|floatformat:0 }}% match</span>{% endif %}
       <span class="pill">{{ job.get_job_type_display }}</span>

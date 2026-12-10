@@ -21,6 +21,7 @@
         <span class="visually-hidden">{{ form.location.label }}</span>
         {{ form.location }}
       </label>
+      {{ form.radius }}
       <button type="submit" class="btn btn-primary">Find jobs</button>
     </div>
 
@@ -163,6 +164,7 @@
 
   {% with total=page_obj.paginator.count %}
     <h2 class="h5 mb-3">{{ total }} posting{{ total|pluralize }}
+      {% if location_note %}<span class="fs-6 fw-normal text-body-secondary">{{ location_note }}</span>{% endif %}
       {% if resume %}<span class="fs-6 fw-normal text-body-secondary">&middot; match scores for <a href="{{ resume.get_absolute_url }}">{{ resume.name }}</a></span>{% endif %}
     </h2>
     {% if resume and total %}<p class="small text-body-secondary mt-n2">Open "Why … match" on a job to see its scores. Click a skill there to add it to your skills or remove it.</p>{% endif %}

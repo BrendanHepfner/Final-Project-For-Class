@@ -20,8 +20,8 @@ from django.utils.cache import add_never_cache_headers, patch_cache_control, pat
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import fulltext, matching, scraper
-from .forms import ApplicationForm, CompanySiteForm, JobSearchForm
+from . import fulltext, geo, matching, scraper
+from .forms import DEFAULT_RADIUS, ApplicationForm, CompanySiteForm, HomeLocationForm, JobSearchForm
 from .models import Application, Company, JobPosting, UserCompanySite
 
 
@@ -252,6 +252,52 @@ def search_suggestions(request):
     return JsonResponse({"results": [value for _, value in closest]})
 
 
+def _near_filter(jobs_with_any_location, typed, place, radius, include_remote):
+    """The filter for a location search: jobs near a city, or in a state.
+
+    Remote jobs are left out unless "Remote" is ticked under Filters (include_remote);
+    then all of them are included, wherever they're listed.
+
+    Anything that isn't a city or state we know ("Europe", half a word) is matched as text.
+    Returns None when nothing should be filtered out ("Any distance").
+    """
+    if place is None:
+        # Two or three letters ("UK") must be a whole word, or they match inside other words.
+        if len(typed) <= 3:
+            return Q(location__iregex=rf"\b{re.escape(typed)}\b")
+        return Q(location__icontains=typed)
+    if place.is_city and radius == "any":
+        return None
+    spellings = jobs_with_any_location.order_by().values_list("location", flat=True).distinct()
+    if place.is_city:
+        limit = int(radius)
+        near = [s for s in spellings if (miles := geo.distance(place, s)) is not None and miles <= limit]
+    else:
+        near = [s for s in spellings if geo.in_state(place.state, s)]
+    nearby = Q(location__in=near)
+    # "City, ST" is exact enough to also match as text. A state is not: "MT" is in "Comté".
+    if place.is_city and "," in typed:
+        nearby |= Q(location__icontains=typed)
+    remote = Q(work_arrangement=JobPosting.WorkArrangement.REMOTE)
+    nearby &= ~remote
+    return nearby | remote if include_remote else nearby
+
+
+def _closest_first(jobs, place):
+    """The ids of `jobs`, nearest first, then remote jobs, then ones we can't place.
+
+    Ties keep the order `jobs` already has.
+    """
+    def key(row):
+        _, location, arrangement = row
+        miles = geo.distance(place, location)
+        if miles is not None:
+            return (0, round(miles))
+        return (1, 0) if arrangement == JobPosting.WorkArrangement.REMOTE else (2, 0)
+
+    return [row[0] for row in sorted(jobs.values_list("pk", "location", "work_arrangement"), key=key)]
+
+
 PAGE_SIZE = 25
 # A keyword search with fewer results than this also lists up to RELATED_LIMIT related postings.
 RELATED_BELOW = 10
@@ -270,7 +316,14 @@ def search_jobs(request):
     database has now, and static/js/live-updates.js adds what arrives (see search_updates).
     """
     resumes = list(request.user.resumes.all()) if request.user.is_authenticated else []
-    form = JobSearchForm(request.GET or None, resumes=resumes)
+    # With a home location saved, a search that doesn't mention a location starts there.
+    data = request.GET
+    home_location = getattr(request.user, "home_location", "")
+    if home_location and "location" not in request.GET:
+        data = request.GET.copy()
+        data["location"] = home_location
+        data.setdefault("radius", request.user.search_radius or DEFAULT_RADIUS)
+    form = JobSearchForm(data or None, resumes=resumes)
     cleaned = form.cleaned_data if form.is_valid() else {}
     # The resume to score results against: the one picked in the form, else the primary.
     # "None" turns matching off, so the page looks as it does without a resume.
@@ -291,8 +344,21 @@ def search_jobs(request):
     jobs = active
     today = timezone.localdate()
 
-    if cleaned.get("location"):
-        jobs = jobs.filter(location__icontains=cleaned["location"])
+    typed = (cleaned.get("location") or "").strip()
+    place = geo.find(typed) if typed else None
+    radius = cleaned.get("radius") or DEFAULT_RADIUS
+    location_note = ""
+    if typed:
+        include_remote = JobPosting.WorkArrangement.REMOTE in (cleaned.get("arrangement") or [])
+        near = _near_filter(active, typed, place, radius, include_remote)
+        if near is not None:
+            jobs = jobs.filter(near)
+            if place and place.is_city:
+                location_note = f"within {radius} miles of {typed}"
+            elif place:
+                location_note = f"in {geo.STATE_NAMES[place.state]}"
+            if place and include_remote:
+                location_note += ", plus remote jobs"
     if cleaned.get("arrangement"):
         jobs = jobs.filter(work_arrangement__in=cleaned["arrangement"])
     if cleaned.get("job_type"):
@@ -319,6 +385,8 @@ def search_jobs(request):
     sort = cleaned.get("sort") or default_sort
     if sort == "match" and not resume:
         sort = "newest"
+    # "Closest first" needs a city to measure from.
+    by_distance = sort == "closest" and bool(place and place.is_city)
     order = SORT_ORDERS.get(sort, SORT_ORDERS["newest"])
     if q:
         # Postings with every keyword in the title come first, then the chosen sort.
@@ -331,11 +399,11 @@ def search_jobs(request):
     # Pairing score of every result against the resume (jobfinder/matching/, same formula as
     # the prototype). Fast (an in-memory index), so every page computes it again.
     fits, related = {}, []
-    if resume or q:
+    if resume or q or by_distance:
         # Scoring needs every result's id, and so does a keyword search (searching again for
         # COUNT(*) would run the full-text search twice). Get the ordered ids once, which gives
         # both the count and the order, then load only this page's postings.
-        ids = list(jobs.values_list("pk", flat=True))
+        ids = _closest_first(jobs, place) if by_distance else list(jobs.values_list("pk", flat=True))
         if q and len(ids) < RELATED_BELOW:
             # Few postings have every word: also list ones about the same kind of work in other
             # words ("teach kids" -> "Elementary School Teacher"). Needs the semantic model.
@@ -357,11 +425,13 @@ def search_jobs(request):
     related_jobs = [found[pk] for pk in related if pk in found]
     for job in [*page_obj, *related_jobs]:
         job.fit = fits.get(job.pk)
+        miles = geo.distance(place, job.location) if place else None
+        job.distance_label = geo.distance_label(miles) if miles is not None else ""
     # What outside sites could add. The browser asks for it (see search_updates). Ratings
     # are cached per company for 30 days, keyword searches for 6 hours.
     updates = {}
-    if q and scraper.keyword_search_due(q, cleaned.get("location", ""), keys=keys):
-        updates.update(q=q, location=cleaned.get("location", ""))
+    if q and scraper.keyword_search_due(q, typed, keys=keys):
+        updates.update(q=q, location=typed)
     rating_ids = scraper.ratings_due([job.employer for job in [*page_obj, *related_jobs]], keys)
     if rating_ids:
         updates["company"] = rating_ids
@@ -377,6 +447,7 @@ def search_jobs(request):
             "related_jobs": related_jobs,
             "refreshing": refreshing,
             "resume": resume,
+            "location_note": location_note,
             "searching": "q" in updates,
             # Where live-updates.js asks for what is still being fetched ("" = nothing is).
             "updates_url": updates and f"{reverse('jobfinder:search_updates')}?{urlencode(updates, doseq=True)}",
@@ -525,7 +596,7 @@ def _next_page(request):
 
 
 @login_required
-def user_information(request, site_form=None):
+def user_information(request, site_form=None, location_form=None):
     """/profile/ - the logged-in user's basic information, resumes, and the company
     careers sites they've added."""
     return render(
@@ -534,9 +605,30 @@ def user_information(request, site_form=None):
         {
             "site_form": site_form or CompanySiteForm(),
             "company_sites": request.user.company_sites.select_related("board"),
+            "location_form": location_form or HomeLocationForm(initial={
+                "home_location": request.user.home_location,
+                "search_radius": request.user.search_radius or DEFAULT_RADIUS,
+            }),
             "resumes": request.user.resumes.all(),
         },
     )
+
+
+@login_required
+@require_POST
+def save_home_location(request):
+    """POST /profile/location/ - where this user's job searches start. Blank turns it off."""
+    form = HomeLocationForm(request.POST)
+    if not form.is_valid():
+        return user_information(request, location_form=form)
+    request.user.home_location = form.cleaned_data["home_location"]
+    request.user.search_radius = form.cleaned_data["search_radius"] or DEFAULT_RADIUS
+    request.user.save(update_fields=["home_location", "search_radius"])
+    if request.user.home_location:
+        messages.success(request, f"Saved. Job searches now start near {request.user.home_location}.")
+    else:
+        messages.success(request, "Home location removed.")
+    return redirect("jobfinder:user_information")
 
 
 @login_required

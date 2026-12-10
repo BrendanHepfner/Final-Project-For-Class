@@ -32,6 +32,22 @@
           </dl>
         </div>
       </div>
+
+      <div class="card mt-4" id="home-location">
+        <div class="card-body">
+          <h2 class="h5">Home location</h2>
+          <p class="text-body-secondary small">Job search starts here, so you don't have to type it every time.</p>
+          <form method="post" action="{% url 'jobfinder:save_home_location' %}">
+            {% csrf_token %}
+            <label class="form-label" for="{{ location_form.home_location.id_for_label }}">{{ location_form.home_location.label }}</label>
+            {{ location_form.home_location }}
+            {{ location_form.home_location.errors }}
+            <label class="form-label mt-3" for="{{ location_form.search_radius.id_for_label }}">{{ location_form.search_radius.label }}</label>
+            {{ location_form.search_radius }}
+            <button type="submit" class="btn btn-primary btn-sm mt-3">Save</button>
+          </form>
+        </div>
+      </div>
     </aside>
 
     <div class="col-lg-8 d-grid gap-4 align-content-start">

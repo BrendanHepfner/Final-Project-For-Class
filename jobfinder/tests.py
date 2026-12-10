@@ -965,3 +965,75 @@ class JobIconTests(TestCase):
         color = intern.split("background: ")[1][:7]
         self.assertIn(color, part_time)  # same company, same color
 
+
+class LocationSearchTests(TestCase):
+    """Distance search, state names and the saved home location."""
+
+    def setUp(self):
+        for title, location, arrangement in [
+            ("Near Job", "Lolo, MT", "on_site"),
+            ("Town Job", "Missoula, Montana, United States", "on_site"),
+            ("Valley Job", "Hamilton, MT", "on_site"),
+            ("Far Job", "Bozeman, MT", "on_site"),
+            ("Coast Job", "Seattle, WA", "on_site"),
+            ("Anywhere Job", "Remote - USA", "remote"),
+        ]:
+            JobPosting.objects.create(title=title, company="Co", location=location,
+                                      work_arrangement=arrangement, apply_url="https://example.com")
+        patcher = mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def titles(self, **params):
+        response = self.client.get(reverse("jobfinder:search_jobs"), params)
+        return [job.title for job in response.context["page_obj"]]
+
+    def test_radius_keeps_only_nearby_jobs(self):
+        self.assertCountEqual(self.titles(location="Missoula, MT", radius="10"), ["Near Job", "Town Job"])
+        self.assertCountEqual(self.titles(location="Missoula, MT", radius="50"),
+                              ["Near Job", "Town Job", "Valley Job"])
+        self.assertEqual(len(self.titles(location="Missoula, MT", radius="any")), 6)
+
+    def test_remote_filter_adds_remote_jobs(self):
+        self.assertCountEqual(
+            self.titles(location="Missoula, MT", radius="10", arrangement=["on_site", "remote"]),
+            ["Near Job", "Town Job", "Anywhere Job"])
+        self.assertEqual(self.titles(location="Missoula, MT", radius="10", arrangement=["remote"]),
+                         ["Anywhere Job"])
+
+    def test_state_name_and_code_find_the_same_jobs(self):
+        expected = ["Near Job", "Town Job", "Valley Job", "Far Job"]
+        self.assertCountEqual(self.titles(location="Montana"), expected)
+        self.assertCountEqual(self.titles(location="MT"), expected)
+
+    def test_state_code_does_not_match_inside_words(self):
+        for title, location in [("French Job", "Beaune, Bourgogne-Franche-Comt\u00e9, France"),
+                                ("Italian Job", "Matera, MT, Italy"),
+                                ("List Job", "Montana, Idaho, Wyoming")]:
+            JobPosting.objects.create(title=title, company="Co", location=location, apply_url="https://example.com")
+        found = self.titles(location="MT")
+        self.assertIn("List Job", found)
+        self.assertNotIn("French Job", found)
+        self.assertNotIn("Italian Job", found)
+
+    def test_closest_first_with_distances_shown(self):
+        params = {"location": "Missoula, MT", "radius": "any", "sort": "closest"}
+        self.assertEqual(self.titles(**params),
+                         ["Town Job", "Near Job", "Valley Job", "Far Job", "Coast Job", "Anywhere Job"])
+        self.assertContains(self.client.get(reverse("jobfinder:search_jobs"), params), "miles away")
+
+    def test_unknown_place_is_matched_as_text(self):
+        self.assertEqual(self.titles(location="Seatt"), ["Coast Job"])
+
+    def test_home_location_is_saved_and_used(self):
+        user = get_user_model().objects.create_user(username="home")
+        self.client.force_login(user)
+        url = reverse("jobfinder:save_home_location")
+        response = self.client.post(url, {"home_location": "Qwxzy", "search_radius": "10"})
+        self.assertContains(response, "find that place")
+        self.client.post(url, {"home_location": "Missoula, MT", "search_radius": "10"})
+        user.refresh_from_db()
+        self.assertEqual((user.home_location, user.search_radius), ("Missoula, MT", "10"))
+        self.assertCountEqual(self.titles(), ["Near Job", "Town Job"])
+        self.assertEqual(len(self.titles(location="")), 6)  # clearing the box searches everywhere
+
