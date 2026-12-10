@@ -154,6 +154,10 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .search-field input, .search-field .form-control { border: 0; outline: 0; box-shadow: none; background: transparent; padding: .8rem 0; width: 100%; color: var(--ink); }
 .search-field .form-control:focus { box-shadow: none; }
 .search-bar > .btn { margin: .4rem; }
+/* distance menu, right after the location box (select-menus.js wraps it in .select-menu) */
+.search-bar > .select-menu { flex: 0 0 auto; align-self: stretch; display: flex; border-left: 1px solid var(--line); }
+.search-bar > .select-menu .select-menu-button { border: 0; background: transparent; gap: .9rem; padding: 0 .9rem; }
+.job-distance { color: var(--um-maroon); font-weight: 600; }
 /* Autofill menu under the title / location box (static/js/search-suggestions.js). */
 .search-bar { position: relative; }
 .suggestion-menu { position: absolute; z-index: 1050; margin-top: .25rem; padding: .35rem; max-height: 22rem; overflow-y: auto; }
@@ -361,6 +365,8 @@ body.is-searching .search-toast { display: flex; }
   /* Search bar: job title, location and the button each get their own row */
   .search-field { flex-basis: 100%; }
   .search-field + .search-field { border-left: 0; border-top: 1px solid var(--line); }
+  .search-bar > .select-menu { flex: 1 1 100%; border-left: 0; border-top: 1px solid var(--line); }
+  .search-bar > .select-menu .select-menu-button { width: 100%; justify-content: space-between; padding: .8rem 1rem; }
   .search-bar > .btn { flex: 1 1 100%; }
 
   /* Job cards: tighter, and any buttons (Saved Jobs, My Information) drop under the text */

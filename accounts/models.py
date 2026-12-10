@@ -19,6 +19,11 @@ class CustomUser(AbstractUser):
     city = models.CharField(max_length=100, blank=True)
     state = models.CharField(max_length=100, blank=True)
 
+    # --- Job search ---
+    # Set on My Information. Search starts here when no location is typed.
+    home_location = models.CharField(max_length=100, blank=True)
+    search_radius = models.CharField(max_length=3, blank=True)  # miles, or "any"
+
     # --- Links ---
     linkedin_url = models.URLField(blank=True)
     github_url = models.URLField(blank=True)
