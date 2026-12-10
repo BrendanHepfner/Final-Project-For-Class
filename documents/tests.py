@@ -535,3 +535,155 @@ class SkillChipTests(MediaTestCase):
         r = self.client.get(job.get_absolute_url())
         self.assertContains(r, f'data-skill-url="{self.url}"')
         self.assertContains(r, 'data-skill="rust"')
+
+
+# ---------------------------------------------------------------- semantic matching
+
+class FakeModel:
+    """Stands in for the semantic model (no download in tests). Words about the same thing
+    share a dimension, so "teach kids" is close to "Elementary School Teacher"."""
+
+    CONCEPTS = {"teach": 0, "teacher": 0, "teaching": 0, "kids": 1, "children": 1, "elementary": 1,
+                "school": 1, "software": 2, "python": 2, "engineer": 2, "developer": 2, "django": 2,
+                "nurse": 3, "patient": 3, "clinical": 3, "icu": 3}
+
+    def encode(self, texts):
+        import numpy as np
+
+        vectors = np.zeros((len(texts), 24), dtype=np.float32)
+        for row, text in enumerate(texts):
+            for word in re.findall(r"[a-z]+", text.lower()):
+                vectors[row, self.CONCEPTS.get(word, 8 + sum(map(ord, word)) % 16)] += 1
+        return vectors
+
+
+class SemanticMatchingTests(MediaTestCase):
+    def setUp(self):
+        super().setUp()
+        patcher = mock.patch("jobfinder.matching.semantic.get_model", return_value=FakeModel())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def job(self, n, title, description, **extra):
+        return posting(n, title=title, description=description * 4, salary_min=None, salary_max=None,
+                       min_years_experience=None, **extra)
+
+    def test_resume_fit_uses_meaning(self):
+        resume = self.upload("Software developer. Python and Django. " * 5)
+        coder = self.job(1, "Software Engineer", "Build web apps in Python with Django. ")
+        nurse = self.job(2, "ICU Nurse", "Clinical patient care on the ICU floor. ")
+        matching.fill_match_features()
+        index = get_index()
+        self.assertEqual(index.vector_model, "minishlab/potion-base-8M")
+        self.assertEqual(index.vectors.shape[0], 2)
+        fits = matching.score_results([coder.pk, nurse.pk], resume)
+        self.assertGreater(fits[coder.pk]["resume_score"], fits[nurse.pk]["resume_score"])
+
+    def test_vectors_are_added_once_the_model_is_there(self):
+        resume = self.upload()
+        jobs = [posting(n) for n in range(5)]
+        matching.fill_match_features()
+        with mock.patch("jobfinder.matching.semantic.get_model", return_value=None):
+            self.assertIsNone(get_index().vectors)  # built without the model
+            self.assertEqual(set(matching.score_results([j.pk for j in jobs], resume)), {j.pk for j in jobs})
+        index = get_index()  # the model is back: rebuilt with vectors
+        self.assertEqual(index.vectors.shape[0], 5)
+        self.assertIs(get_index(), index)
+
+    def test_index_file_keeps_vectors(self):
+        import numpy as np
+
+        for n in range(4):
+            posting(n)
+        matching.fill_match_features()
+        index = get_index()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "match_index.npz"
+            index.save(path)
+            loaded = MatchIndex.load(path)
+        self.assertEqual(loaded.vector_model, index.vector_model)
+        self.assertEqual(loaded.vectors.dtype, np.float32)
+        np.testing.assert_allclose(loaded.vectors, index.vectors, atol=1e-3)
+
+    def test_unindexed_postings_get_vectors_on_the_fly(self):
+        resume = self.upload("Software developer. Python and Django. " * 5)
+        nurse = self.job(1, "ICU Nurse", "Clinical patient care on the ICU floor. ")
+        matching.fill_match_features()
+        get_index()
+        coder = self.job(2, "Software Engineer", "Build web apps in Python with Django. ")
+        matching.fill_match_features()
+        with mock.patch("jobfinder.matching.index._refresh_in_background"):  # keep the old index
+            matching.index.REBUILD_NOW_LIMIT, limit = 0, matching.index.REBUILD_NOW_LIMIT
+            try:
+                self.assertFalse(get_index().locate([coder.pk])[1][0])
+                fits = matching.score_results([coder.pk, nurse.pk], resume)
+            finally:
+                matching.index.REBUILD_NOW_LIMIT = limit
+        self.assertGreater(fits[coder.pk]["resume_score"], fits[nurse.pk]["resume_score"])
+
+    def test_search_lists_related_postings_when_few_match(self):
+        teacher = self.job(1, "Elementary School Teacher", "Help children learn to read. ")
+        self.job(2, "Software Engineer", "Build web apps in Python with Django. ")
+        far = self.job(3, "Kindergarten Teacher", "Teaching children every day. ", location="Boise, ID")
+        matching.fill_match_features()
+        url = reverse("jobfinder:search_jobs")
+        response = self.client.get(url, {"q": "teach kids"})
+        self.assertEqual(response.context["page_obj"].paginator.count, 0)  # no posting says "kids"
+        self.assertCountEqual([j.pk for j in response.context["related_jobs"]], [teacher.pk, far.pk])
+        self.assertContains(response, "Related postings")
+        self.assertContains(response, "No postings contain all of those words.")
+        # Related postings pass the same filters.
+        response = self.client.get(url, {"q": "teach kids", "location": "Denver"})
+        self.assertEqual([j.pk for j in response.context["related_jobs"]], [teacher.pk])
+        # With a resume they are scored too.
+        self.upload()
+        self.client.force_login(self.user)
+        response = self.client.get(url, {"q": "teach kids"})
+        self.assertTrue(all(j.fit for j in response.context["related_jobs"]))
+        # Nothing similar: nothing related.
+        self.assertEqual(self.client.get(url, {"q": "zzqqxx"}).context["related_jobs"], [])
+
+    def test_no_related_postings_when_enough_match(self):
+        for n in range(12):
+            self.job(n, "Teacher", "Teach children. ")
+        matching.fill_match_features()
+        response = self.client.get(reverse("jobfinder:search_jobs"), {"q": "teacher"})
+        self.assertEqual(response.context["related_jobs"], [])
+        self.assertNotContains(response, "Related postings")
+
+
+class SemanticSetupTests(TestCase):
+    """The model itself: loading it, turning it off, downloading it (no network)."""
+
+    def test_off_switch(self):
+        from jobfinder.matching import semantic
+
+        with override_settings(JOB_FETCH={**NO_FETCH, "SEMANTIC_MATCHING": False}):
+            self.assertIsNone(semantic.wanted_model())
+            self.assertIsNone(semantic.get_model())
+            self.assertFalse(semantic.download_model())
+
+    def test_tests_never_use_a_real_model(self):
+        from jobfinder.matching import semantic
+
+        with override_settings(JOB_FETCH=NO_FETCH):
+            self.assertIsNone(semantic.model_dir("any/model"))  # in-memory database
+            self.assertIsNone(semantic.get_model())
+
+    def test_download_is_all_or_nothing(self):
+        from jobfinder.matching import semantic
+
+        def fake_download(name, local_dir, allow_patterns):
+            Path(local_dir).mkdir(parents=True)
+            for file in allow_patterns:
+                (Path(local_dir) / file).write_text("{}")
+
+        with tempfile.TemporaryDirectory() as folder, override_settings(JOB_FETCH=NO_FETCH), \
+                mock.patch.object(semantic, "model_dir", return_value=Path(folder) / "models" / "m"):
+            with mock.patch("huggingface_hub.snapshot_download", side_effect=OSError("offline")):
+                self.assertFalse(semantic.download_model())
+            self.assertFalse((Path(folder) / "models").exists() and any((Path(folder) / "models").iterdir()))  # nothing half-done
+            with mock.patch("huggingface_hub.snapshot_download", side_effect=fake_download):
+                self.assertTrue(semantic.download_model())
+            self.assertEqual(sorted(p.name for p in (Path(folder) / "models").iterdir()), ["m"])
+            self.assertTrue(semantic.download_model())  # already there: nothing to do

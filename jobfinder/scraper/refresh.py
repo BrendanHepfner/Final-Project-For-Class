@@ -195,6 +195,9 @@ def refresh_all(force=False, report=None):
     summary["duplicates"] = mark_duplicates()
     report(f"  {summary['duplicates']} duplicate postings hidden from search")
     summary["indexed"] = fill_match_features(report=report)
+    from ..matching.semantic import download_model  # (here: matching imports this module)
+
+    download_model(report)  # once; the index below then gets semantic vectors
     # Postings can also close, reopen, or stop being duplicates without their text changing.
     mark_changed()
     refresh_index()
