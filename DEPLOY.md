@@ -5,9 +5,9 @@ There are two parts, both in this repository:
 | Part | What it is | Files |
 |---|---|---|
 | Desktop app | The job helper itself, for Windows, macOS and Linux | `launcher.py`, `build_app.py`, `.github/workflows/release.yml` |
-| Download website | One public page with the download buttons | `downloadsite/`, `django_project/settings_site.py`, `render.yaml` |
+| Download website | One public page with the download buttons (HTML, CSS, JavaScript) | `site/`, `.github/workflows/pages.yml` |
 
-GitHub builds the app. Render hosts the website. The website's buttons point at the newest
+GitHub builds the app, and GitHub Pages hosts the website. The website's buttons point at the newest
 GitHub release, so a new release needs no change to the website.
 
 ## First time
@@ -27,10 +27,9 @@ GitHub release, so a new release needs no change to the website.
    ```
 
    When the Actions run finishes, the three downloads are on the repository's Releases page.
-5. **Put the website online.** Sign up at [render.com](https://render.com) with GitHub, choose
-   **New**, **Blueprint**, and pick this repository. Render reads `render.yaml` and does the
-   rest. The repository's owner may need to approve Render's access to it. Your site gets an
-   address ending in `.onrender.com`.
+5. **Put the website online** (the repository's owner does this once): Settings, Pages, under
+   **Source** choose **GitHub Actions**. Then open the Actions tab, **Website**, **Run workflow**.
+   The site appears at https://brendanhepfner.github.io/Final-Project-For-Class/
 
 ## Later releases
 
@@ -39,13 +38,7 @@ tag. The website updates itself whenever `main` changes.
 
 ## Try it on your computer
 
-The website, at http://127.0.0.1:8002/ :
-
-```
-.venv\Scripts\python.exe manage.py runserver 8002 --settings=django_project.settings_site
-```
-
-with `$env:DEBUG = "1"` set first, so the styling loads.
+The website: open `site/index.html` in a browser.
 
 The Windows app (makes `UMJobHelper-windows.zip`):
 
@@ -59,4 +52,4 @@ The Windows app (makes `UMJobHelper-windows.zip`):
 - The apps aren't signed with a paid certificate, so Windows and macOS ask the user to confirm
   the first time. The website explains how.
 - The macOS build is for Apple silicon Macs (late 2020 or newer).
-- Render's free plan sleeps when unused; the first visit after that takes up to a minute.
+- GitHub Pages is free for public repositories.
