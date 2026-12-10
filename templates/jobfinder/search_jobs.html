@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load assets %}
 
 {% block title %}Find a job | UM Job Helper{% endblock %}
 
@@ -137,11 +138,11 @@
     {# Filled in by static/js/live-updates.js as background lookups finish. #}
     <div data-updates-url="{{ updates_url }}">
       {% if refreshing %}
-        {# Live while the job boards download: a running count, then a link to the new postings #}
-        {# (followed automatically when this page had none to show). #}
-        <div class="alert alert-info d-flex align-items-center gap-2" role="status" data-refreshing>
-          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-          <span>Pulling the latest postings from company job boards<span data-refresh-count></span>. They'll show up here when it's done, so you can keep browsing.</span>
+        {# While the job boards download: a loading bar under the search area, then a link to #}
+        {# the new postings (followed automatically when this page had none to show). #}
+        <div class="refresh-bar" role="status" data-refreshing>
+          <div class="refresh-track" aria-hidden="true"><span></span></div>
+          <p>Refreshing Jobs&hellip;</p>
         </div>
         <div class="alert alert-success py-2" role="status" data-refreshed{% if not page_obj.paginator.count %} data-auto-show{% endif %} hidden>
           The latest postings are in. <a class="alert-link" href="{{ request.get_full_path }}" data-results-link>Show them</a>
@@ -204,9 +205,9 @@
 {% endblock %}
 
 {% block scripts %}{% load static %}
-<script src="{% static 'js/search-suggestions.js' %}"></script>
-<script src="{% static 'js/search-results.js' %}"></script>
-<script src="{% static 'js/live-updates.js' %}"></script>
-{% if form.has_resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
-{% if form.has_resume %}<script src="{% static 'js/match-sort.js' %}"></script>{% endif %}
+<script src="{% asset 'js/search-suggestions.js' %}"></script>
+<script src="{% asset 'js/search-results.js' %}"></script>
+<script src="{% asset 'js/live-updates.js' %}"></script>
+{% if form.has_resume %}<script src="{% asset 'js/skill-chips.js' %}"></script>{% endif %}
+{% if form.has_resume %}<script src="{% asset 'js/match-sort.js' %}"></script>{% endif %}
 {% endblock %}

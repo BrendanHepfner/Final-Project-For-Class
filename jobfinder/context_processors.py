@@ -9,11 +9,11 @@ from django.utils import timezone
 REPO_URL = "https://github.com/BrendanHepfner/Final-Project-For-Class"
 
 
-def _versioned(path):
+def versioned(path):
     """The file's address plus when it was last changed, e.g. style.css?v=1765345845.
 
-    Browsers keep a saved copy of stylesheets. A new address after every edit makes
-    them download the new one, so nobody has to force-refresh to see style changes.
+    Browsers keep a saved copy of stylesheets and scripts. A new address after every edit makes
+    them download the new one, so nobody has to force-refresh to see changes.
     """
     url = static(path)
     found = finders.find(path)
@@ -21,7 +21,7 @@ def _versioned(path):
 
 
 def stylesheet(request):
-    return {"style_url": _versioned("css/style.css")}
+    return {"style_url": versioned("css/style.css")}
 
 
 def site_footer(request):

@@ -1,5 +1,5 @@
 """Load what the first pages need before anyone asks: the match index, the autofill lists and
-the templates. The .exe does this behind its splash screen; the development server does it on
+the templates (and, when there are no jobs yet, start downloading them). The .exe does this behind its splash screen; the development server does it on
 a thread when it starts.
 """
 import logging
@@ -19,8 +19,9 @@ def warm():
         close_old_connections()
         from django.template.loader import get_template
 
-        from . import matching, views
+        from . import matching, scraper, views
 
+        scraper.start_first_download()  # a new install: have jobs there before anyone searches
         for name in TEMPLATES:
             get_template(name)
         matching.semantic.get_model()  # half a second; before the index, which checks for it

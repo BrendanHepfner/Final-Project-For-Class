@@ -1,4 +1,4 @@
-{% load static %}
+{% load assets %}{% load static %}
 
 <!DOCTYPE html>
 <html lang="en">
@@ -119,8 +119,8 @@
 
   <script src="{% static 'vendor/bootstrap-5.3.3/bootstrap.bundle.min.js' %}"></script>
   {% block scripts %}{% endblock %}
-  <script src="{% static 'js/prefetch.js' %}"></script>
-  <script src="{% static 'js/save-jobs.js' %}"></script>
+  <script src="{% asset 'js/prefetch.js' %}"></script>
+  <script src="{% asset 'js/save-jobs.js' %}"></script>
   <script>
     document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea").forEach(el => el.classList.add("form-control"));
     document.querySelectorAll("select").forEach(el => el.classList.add("form-select"));
@@ -151,6 +151,6 @@
 
   </script>
   {# Styled dropdowns for every <select> (runs after the line above that adds .form-select). #}
-  <script src="{% static 'js/select-menus.js' %}"></script>
+  <script src="{% asset 'js/select-menus.js' %}"></script>
 </body>
 </html>

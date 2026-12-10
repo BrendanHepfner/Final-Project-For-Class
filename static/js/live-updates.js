@@ -46,7 +46,6 @@
     const added = updates.querySelector("[data-added]");
     const refreshing = updates.querySelector("[data-refreshing]");
     const refreshed = updates.querySelector("[data-refreshed]");
-    const count = updates.querySelector("[data-refresh-count]");
     poll(updates.dataset.updatesUrl, async (url) => {
       if (!updates.isConnected) return true; // other results have replaced these
       const data = await getJson(url);
@@ -58,7 +57,6 @@
       searching.hidden = !data.searching;
       added.hidden = !data.added;
       if (refreshing && "refreshing" in data) {
-        if (count && data.postings) count.textContent = ` (${data.postings.toLocaleString()} open so far)`;
         refreshing.hidden = !data.refreshing;
         refreshed.hidden = !data.refreshed;
         // An empty page has nothing to lose: show the new postings straight away.

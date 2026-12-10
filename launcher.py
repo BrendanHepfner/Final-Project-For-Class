@@ -31,6 +31,7 @@ from pathlib import Path
 APP_NAME = "UM Job Helper"
 PORT = 47821           # see listening_socket()
 WARM_UP_SECONDS = 10   # longest the splash screen waits for the warm-up
+FIRST_JOBS_SECONDS = 30  # first run only: longest it also waits for the first jobs to arrive
 MAROON = "#70193D"     # the logo's maroon: title bar, navbar and banners all use it
 FROZEN = getattr(sys, "frozen", False)
 APP_DIR = Path(os.environ.get("UMJOBHELPER_APP_DIR") or (Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent))
@@ -204,9 +205,28 @@ def warm_up(url):
     from jobfinder import warmup
 
     warmup.start().join(WARM_UP_SECONDS)
+    wait_for_first_jobs()
     try:
         with urlopen(url, timeout=WARM_UP_SECONDS) as response:     # the home page, for its code and data
             response.read()
+    except Exception:
+        traceback.print_exc()
+
+
+def wait_for_first_jobs():
+    """On the very first run, keep the splash screen up until some jobs have been saved, so
+    the search page isn't empty. Gives up after FIRST_JOBS_SECONDS (no internet, say)."""
+    import time
+
+    try:
+        from jobfinder import scraper
+        from jobfinder.models import JobPosting
+
+        if not scraper.start_first_download():
+            return
+        deadline = time.monotonic() + FIRST_JOBS_SECONDS
+        while time.monotonic() < deadline and scraper.is_refreshing() and not JobPosting.objects.exists():
+            time.sleep(0.5)
     except Exception:
         traceback.print_exc()
 

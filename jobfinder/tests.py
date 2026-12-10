@@ -1070,3 +1070,29 @@ class ShowMoreTests(TestCase):
         r = self.client.get(reverse("jobfinder:search_jobs"), {"show": "lots"})
         self.assertEqual(len(r.context["page_obj"]), 25)
 
+
+class FirstDownloadTests(TestCase):
+    """A new install starts downloading as soon as the app does."""
+
+    def test_starts_only_when_there_are_no_jobs(self):
+        with mock.patch("jobfinder.scraper.refresh.refresh_in_background_if_stale", return_value=True) as start:
+            self.assertTrue(scraper.start_first_download())
+            JobPosting.objects.create(title="Job", company="Co", apply_url="https://example.com")
+            self.assertFalse(scraper.start_first_download())
+        start.assert_called_once()
+
+    def test_quick_sources_come_before_company_boards(self):
+        order = []
+        names = ["refresh_remotive", "refresh_github_lists", "refresh_boards"]
+        patches = [mock.patch(f"jobfinder.scraper.refresh.{name}",
+                              side_effect=lambda *a, _n=name, **k: order.append(_n) or {}) for name in names]
+        patches += [mock.patch("jobfinder.scraper.refresh.sync_companies_file"),
+                    mock.patch("jobfinder.scraper.refresh.fill_match_features"),
+                    mock.patch("jobfinder.scraper.refresh.refresh_index"),
+                    mock.patch("jobfinder.matching.semantic.download_model")]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        scraper.refresh_all()
+        self.assertEqual(order, names)
+
