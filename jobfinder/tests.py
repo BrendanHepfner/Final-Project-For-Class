@@ -203,7 +203,8 @@ class FullTextTests(TestCase):
             cursor.execute("INSERT INTO jobfinder_fts(jobfinder_fts, rank) VALUES ('integrity-check', 1)")
 
     def test_card_queries_do_not_load_long_text(self):
-        with self.assertNumQueries(2) as queries:
+        # COUNT(*), this page's ids, this page's cards.
+        with self.assertNumQueries(3) as queries:
             self.client.get(reverse("jobfinder:search_jobs"))
         self.assertFalse([q["sql"] for q in queries if '"description"' in q["sql"] or "raw_data" in q["sql"]])
 
