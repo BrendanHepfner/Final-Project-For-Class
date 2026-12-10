@@ -19,9 +19,6 @@ dist/
 # Semantic matching model (jobfinder/matching/semantic.py). Downloaded by refresh_jobs.
 models/
 
-# Files collected for the download website (manage.py collectstatic)
-staticfiles_site/
-
 # Downloads made by build_app.py
 UMJobHelper-*.zip
 UMJobHelper-*.tar.gz
