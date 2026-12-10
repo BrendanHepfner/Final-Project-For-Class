@@ -181,7 +181,10 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .list-group-item.job-card { border-width: 1px !important; border-radius: var(--radius) !important; }  /* beats Bootstrap's joined-list borders */
 .job-card:hover { color: var(--ink); border-color: #D3C6CB !important; box-shadow: 0 4px 14px rgba(31, 26, 28, .08); }
 
-/* Left: company letter square, or the match ring (same 44px size) */
+/* Left: the job icon (.job-icon, from templatetags/job_icon.py) or, on My Information,
+   a letter square (.job-initial). The match ring is the same 44px size. */
+.job-icon { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-size: 1.3rem; }
+.page-banner .job-icon { box-shadow: 0 0 0 2px #fff; }  /* stands out on the maroon banner */
 .job-initial { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center; background: var(--um-blush); color: var(--um-maroon); font-weight: 700; }
 .job-card .match-score { width: 44px; height: 44px; font-size: .95rem; }
 

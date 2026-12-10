@@ -952,3 +952,16 @@ class HomePageTests(TestCase):
         for name in ("Thomas Butcher", "Brendan Hepfner", "Jace O'Reagan", "Benjamin Barlog"):
             self.assertContains(r, name.replace("'", "&#x27;"))  # as HTML writes an apostrophe
         self.assertContains(r, "https://github.com/BrendanHepfner/Final-Project-For-Class")
+
+
+class JobIconTests(TestCase):
+    def test_picture_follows_job_type_and_color_follows_company(self):
+        from .templatetags.job_icon import job_icon
+
+        intern = job_icon(JobPosting(company="Northwind", job_type=JobPosting.JobType.INTERNSHIP))
+        part_time = job_icon(JobPosting(company=" northwind ", job_type=JobPosting.JobType.PART_TIME))
+        self.assertIn("bi-mortarboard", intern)
+        self.assertIn("bi-clock", part_time)
+        color = intern.split("background: ")[1][:7]
+        self.assertIn(color, part_time)  # same company, same color
+
