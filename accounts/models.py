@@ -19,6 +19,28 @@ class CustomUser(AbstractUser):
     city = models.CharField(max_length=100, blank=True)
     state = models.CharField(max_length=100, blank=True)
 
+    # --- Settings page ---
+    class Theme(models.TextChoices):
+        SYSTEM = "system", "System"      # follow the computer's light / dark setting
+        LIGHT = "light", "Light"
+        DARK = "dark", "Dark"
+
+    class TextSize(models.TextChoices):
+        NORMAL = "normal", "Normal"
+        LARGE = "large", "Large"
+        LARGER = "larger", "Larger"
+
+    theme = models.CharField(max_length=6, choices=Theme.choices, default=Theme.SYSTEM)
+    text_size = models.CharField(max_length=6, choices=TextSize.choices, default=TextSize.NORMAL)
+    # Filters ticked on every new search, e.g. ["internship"] and ["remote"].
+    default_job_types = models.JSONField(default=list, blank=True)
+    default_arrangements = models.JSONField(default=list, blank=True)
+
+    # --- Job search ---
+    # Set in Settings. Search starts here when no location is typed.
+    home_location = models.CharField(max_length=100, blank=True)
+    search_radius = models.CharField(max_length=3, blank=True)  # miles, or "any"
+
     # --- Links ---
     linkedin_url = models.URLField(blank=True)
     github_url = models.URLField(blank=True)
@@ -41,6 +63,13 @@ class CustomUser(AbstractUser):
     resume = models.FileField(upload_to="resumes/%Y/%m/", null=True, blank=True)
     resume_text = models.TextField(blank=True)  # raw text extracted by pdfplumber
     resume_uploaded_at = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def display_name(self):
+        """What the navbar calls the user: their first name (the username if there's none),
+        starting with a capital. Only the first letter changes, so "McKay" stays "McKay"."""
+        name = self.first_name.strip() or self.username
+        return name[:1].upper() + name[1:]
 
     @property
     def age(self):

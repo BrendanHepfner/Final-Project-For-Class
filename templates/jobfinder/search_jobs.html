@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load assets %}
 
 {% block title %}Find a job | UM Job Helper{% endblock %}
 
@@ -6,7 +7,7 @@
 
 {% block hero %}
   {# White band under the navbar: search bar, then the Filters and Sort by buttons. #}
-  <section class="search-band">
+  <section class="search-band" data-nav-title="Search jobs">
   <div class="container">
   <h1 class="visually-hidden">Find a job</h1>
   <form method="get" id="search-form" data-loading data-suggestions-url="{% url 'jobfinder:search_suggestions' %}">
@@ -21,6 +22,7 @@
         <span class="visually-hidden">{{ form.location.label }}</span>
         {{ form.location }}
       </label>
+      {{ form.radius }}
       <button type="submit" class="btn btn-primary">Find jobs</button>
     </div>
 
@@ -40,7 +42,7 @@
       </div>
     </div>
 
-    <div class="collapse {% if form.filter_count %}show{% endif %}" id="filterPanel">
+    <div class="collapse" id="filterPanel">
       <div class="filter-panel mt-3">
         <div class="row g-3">
           <div class="col-6 col-md-4 col-lg">
@@ -79,7 +81,8 @@
           {% endif %}
         </div>
         <div class="filter-actions">
-          <button type="submit" class="btn btn-primary btn-sm">Apply filters</button>
+          {# Also applies the filters. static/js/search-results.js updates the number as you type. #}
+          <button type="submit" class="btn btn-primary btn-sm" data-apply-button data-count-url="{% url 'jobfinder:search_count' %}">{{ apply_label }}</button>
           <a class="btn btn-outline-secondary btn-sm" href="{% url 'jobfinder:search_jobs' %}" data-results-link>Clear all</a>
         </div>
       </div>
@@ -135,19 +138,19 @@
     {# Filled in by static/js/live-updates.js as background lookups finish. #}
     <div data-updates-url="{{ updates_url }}">
       {% if refreshing %}
-        {# Live while the job boards download: a running count, then a link to the new postings #}
-        {# (followed automatically when this page had none to show). #}
-        <div class="alert alert-info d-flex align-items-center gap-2" role="status" data-refreshing>
-          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-          <span>Pulling the latest postings from company job boards<span data-refresh-count></span>. They'll show up here when it's done, so you can keep browsing.</span>
+        {# While the job boards download: a loading bar under the search area. #}
+        <div class="refresh-bar" role="status" data-refreshing>
+          <div class="refresh-track" aria-hidden="true"><span></span></div>
+          <p>Refreshing Jobs&hellip;</p>
         </div>
-        <div class="alert alert-success py-2" role="status" data-refreshed{% if not page_obj.paginator.count %} data-auto-show{% endif %} hidden>
-          The latest postings are in. <a class="alert-link" href="{{ request.get_full_path }}" data-results-link>Show them</a>
-        </div>
+        {# A page with nothing to show loads the new postings by itself when they arrive. #}
+        {% if not page_obj.paginator.count %}<a href="{{ request.get_full_path }}" data-results-link data-auto-show hidden></a>{% endif %}
       {% endif %}
-      <p class="small text-body-secondary mb-2" role="status" data-searching{% if not searching %} hidden{% endif %}>
-        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Checking other job sites for more postings&hellip;
-      </p>
+      {# The same bar while other job sites are asked about these keywords. #}
+      <div class="refresh-bar" role="status" data-searching{% if not searching %} hidden{% endif %}>
+        <div class="refresh-track" aria-hidden="true"><span></span></div>
+        <p>Refreshing Jobs&hellip;</p>
+      </div>
       <div class="alert alert-info py-2" role="status" data-added hidden>
         New postings came in from other job sites. <a class="alert-link" href="{{ request.get_full_path }}" data-results-link>Show them</a>
       </div>
@@ -161,14 +164,17 @@
     </div>
   {% endif %}
 
-  {% with total=page_obj.paginator.count %}
-    <h2 class="h5 mb-3">{{ total }} posting{{ total|pluralize }}
-      {% if resume %}<span class="fs-6 fw-normal text-body-secondary">&middot; match scores for <a href="{{ resume.get_absolute_url }}">{{ resume.name }}</a></span>{% endif %}
-    </h2>
-    {% if resume and total %}<p class="small text-body-secondary mt-n2">Open "Why … match" on a job to see its scores. Click a skill there to add it to your skills or remove it.</p>{% endif %}
-  {% endwith %}
+  {# The count is shown on the button under Filters; this heading is for screen readers. #}
+  <h2 class="visually-hidden">{{ total }} posting{{ total|pluralize }} {{ location_note }}</h2>
+  {% if resume %}
+    <p class="small text-body-secondary mb-2">Match scores for <a href="{{ resume.get_absolute_url }}">{{ resume.name }}</a>.
+      {% if total %}Click a job to see its match score. Click a skill there to add it to your skills or remove it.{% endif %}</p>
+  {% endif %}
   {% load saved_jobs %}{% saved_jobs_lookup as saved %}
-  <div class="list-group"{% if resume %} data-skill-url="{% url 'documents:resume_skill' resume.pk %}" data-csrf="{{ csrf_token }}" data-skill-reload{% endif %}>
+  {# Full-width results. On wide screens, clicking one opens its details beside the list. #}
+  <div class="split"{% if resume %} data-skill-url="{% url 'documents:resume_skill' resume.pk %}" data-csrf="{{ csrf_token }}" data-skill-reload{% endif %}>
+  <div class="split-list">
+  <div class="list-group">
     {% for job in page_obj %}
       {% include "jobfinder/_result_card.html" %}
     {% empty %}
@@ -176,55 +182,39 @@
     {% endfor %}
   </div>
 
+  {% if show_more_url %}
+    <div class="text-center mt-3">
+      <a class="btn btn-primary show-more" href="{{ show_more_url }}" data-results-link data-show-more>Show more jobs <i class="bi bi-chevron-down ms-1" aria-hidden="true"></i></a>
+    </div>
+  {% endif %}
+  {% if total %}<p class="text-center small text-body-secondary mt-2 mb-0">{{ showing_label }}</p>{% endif %}
+  {% if page_obj.number > 1 %}
+    {# Only after following an old ?page= link. #}
+    <p class="text-center small mt-3"><a class="text-link" href="{% querystring page=None %}" data-results-link>Back to the first jobs</a></p>
+  {% endif %}
+
   {% if related_jobs %}
     {# Few keyword results: postings about the same kind of work in other words (matching.related). #}
     <h3 class="h6 mt-4 mb-1">Related postings</h3>
     <p class="small text-body-secondary mb-2">These don't use every word you searched for, but they're about the same kind of work.</p>
-    <div class="list-group"{% if resume %} data-skill-url="{% url 'documents:resume_skill' resume.pk %}" data-csrf="{{ csrf_token }}" data-skill-reload{% endif %}>
+    <div class="list-group">
       {% for job in related_jobs %}
         {% include "jobfinder/_result_card.html" %}
       {% endfor %}
     </div>
   {% endif %}
+  </div>
+  <section class="split-panel" id="job-panel" aria-label="Job details"></section>
+  </div>
 
-  {% if page_obj.has_other_pages %}
-    <nav class="mt-4" aria-label="Search result pages">
-      <ul class="pagination justify-content-center flex-wrap">
-        {% if page_obj.has_previous %}
-          <li class="page-item"><a class="page-link" href="{% querystring page=page_obj.previous_page_number %}">Previous</a></li>
-        {% else %}
-          <li class="page-item disabled"><span class="page-link">Previous</span></li>
-        {% endif %}
-        <li class="page-item">
-          {# Type a page number and press Enter to jump there. The search and filters ride along as hidden fields. #}
-          <form class="page-link page-jump" method="get" action="">
-            {% for key, values in request.GET.lists %}{% if key != "page" %}{% for value in values %}
-              <input type="hidden" name="{{ key }}" value="{{ value }}">
-            {% endfor %}{% endif %}{% endfor %}
-            <label for="page-jump-input">Page</label>
-            <input id="page-jump-input" class="page-jump-input" type="number" name="page"
-                   value="{{ page_obj.number }}" min="1" max="{{ page_obj.paginator.num_pages }}"
-                   inputmode="numeric" required
-                   aria-label="Page number, 1 to {{ page_obj.paginator.num_pages }}. Press Enter to go."
-                   title="Type a page number and press Enter">
-            <span>of {{ page_obj.paginator.num_pages }}</span>
-          </form>
-        </li>
-        {% if page_obj.has_next %}
-          <li class="page-item"><a class="page-link" href="{% querystring page=page_obj.next_page_number %}">Next</a></li>
-        {% else %}
-          <li class="page-item disabled"><span class="page-link">Next</span></li>
-        {% endif %}
-      </ul>
-    </nav>
-  {% endif %}
   </div>
 {% endblock %}
 
 {% block scripts %}{% load static %}
-<script src="{% static 'js/search-suggestions.js' %}"></script>
-<script src="{% static 'js/search-results.js' %}"></script>
-<script src="{% static 'js/live-updates.js' %}"></script>
-{% if form.has_resume %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
-{% if form.has_resume %}<script src="{% static 'js/match-sort.js' %}"></script>{% endif %}
+<script src="{% asset 'js/search-suggestions.js' %}"></script>
+<script src="{% asset 'js/search-results.js' %}"></script>
+<script src="{% asset 'js/job-panel.js' %}"></script>
+<script src="{% asset 'js/live-updates.js' %}"></script>
+{% if form.has_resume %}<script src="{% asset 'js/skill-chips.js' %}"></script>{% endif %}
+{% if form.has_resume %}<script src="{% asset 'js/match-sort.js' %}"></script>{% endif %}
 {% endblock %}

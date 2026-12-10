@@ -1,7 +1,18 @@
 from django import forms
 from django.utils.html import format_html, format_html_join
 
-from .models import Application, JobPosting
+from . import geo
+from .models import JobPosting
+
+# How far from a typed city to look, in miles. "any" = no limit.
+RADIUS_CHOICES = [
+    ("10", "Within 10 miles"),
+    ("25", "Within 25 miles"),
+    ("50", "Within 50 miles"),
+    ("100", "Within 100 miles"),
+    ("any", "Any distance"),
+]
+DEFAULT_RADIUS = "50"
 
 
 class JobSearchForm(forms.Form):
@@ -23,6 +34,13 @@ class JobSearchForm(forms.Form):
                 "autocomplete": "off",
             }
         ),
+    )
+    radius = forms.ChoiceField(
+        required=False,
+        label="Distance",
+        initial=DEFAULT_RADIUS,
+        choices=RADIUS_CHOICES,
+        widget=forms.Select(attrs={"class": "within", "aria-label": "Distance"}),
     )
     job_type = forms.MultipleChoiceField(
         required=False,
@@ -67,6 +85,7 @@ class JobSearchForm(forms.Form):
         initial="newest",
         choices=[
             ("newest", "Newest"),
+            ("closest", "Closest first"),
             ("salary", "Highest salary"),
             ("expiring", "Expiring soon"),
             ("title", "A-Z"),
@@ -83,6 +102,7 @@ class JobSearchForm(forms.Form):
     NO_RESUME = "none"
 
     def __init__(self, *args, resumes=(), title_options=(), location_options=(), **kwargs):
+        kwargs.setdefault("label_suffix", "")  # "Posted", not "Posted:"
         super().__init__(*args, **kwargs)
         self.title_options = title_options
         self.location_options = location_options
@@ -95,7 +115,7 @@ class JobSearchForm(forms.Form):
 
     @property
     def filter_count(self):
-        """How many filters are active: the Filters button badge, and whether the panel starts open.
+        """How many filters are active: the number on the Filters button.
 
         Matching against "None" counts, and so does a sort other than the default. The
         default is "Best match" when a resume is being matched against, else "Newest".
@@ -141,11 +161,27 @@ class JobSearchForm(forms.Form):
         )
 
 
-class ApplicationForm(forms.ModelForm):
-    class Meta:
-        model = Application
-        fields = ["status", "notes"]
-        widgets = {"notes": forms.Textarea(attrs={"rows": 5})}
+class HomeLocationForm(forms.Form):
+    """My Information: where search starts when no location is typed."""
+
+    home_location = forms.CharField(
+        required=False,
+        label="City and state",
+        max_length=100,
+        widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. Missoula, MT"}),
+    )
+    search_radius = forms.ChoiceField(
+        required=False,
+        label="Usual distance",
+        choices=RADIUS_CHOICES,
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
+    def clean_home_location(self):
+        value = self.cleaned_data["home_location"].strip()
+        if value and not geo.find(value):
+            raise forms.ValidationError("We couldn't find that place. Try a city and state, like Missoula, MT.")
+        return value
 
 
 class CompanySiteForm(forms.Form):

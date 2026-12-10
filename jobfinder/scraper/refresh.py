@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import timedelta
 from pathlib import Path
 
-from django.db import close_old_connections, connection
+from django.db import close_old_connections, connection, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
@@ -40,13 +40,15 @@ def sync_companies_file():
     Existing rows are left alone, so edits made in admin stick. Returns the number added.
     """
     added = 0
-    for c in json.loads(COMPANIES_FILE.read_text(encoding="utf-8")):
-        _, created = CompanyBoard.objects.get_or_create(
-            ats=c["ats"], slug=c["slug"],
-            defaults={"name": c["name"], "industry": c.get("industry", ""),
-                      "host": c.get("host", "")},  # Workday boards need their host
-        )
-        added += created
+    companies = json.loads(COMPANIES_FILE.read_text(encoding="utf-8"))
+    with transaction.atomic():  # one write to disk instead of one per company: much faster
+        for c in companies:
+            _, created = CompanyBoard.objects.get_or_create(
+                ats=c["ats"], slug=c["slug"],
+                defaults={"name": c["name"], "industry": c.get("industry", ""),
+                          "host": c.get("host", "")},  # Workday boards need their host
+            )
+            added += created
     return added
 
 
@@ -184,14 +186,17 @@ def refresh_github_lists(force=False, report=None, dedupe=True):
 
 
 def refresh_all(force=False, report=None):
-    """Everything that doesn't need search keywords: company boards + Remotive, then one
-    duplicate pass. (Glassdoor ratings are not fetched here, only for search results;
+    """Everything that doesn't need search keywords: Remotive, the GitHub lists and the company
+    boards, then one duplicate pass. (Glassdoor ratings are not fetched here, only for search results;
     see background.start_ratings.)"""
     report = report or (lambda msg: None)
     sync_companies_file()
+    # These two are a few downloads that bring in thousands of jobs in seconds, so they go
+    # first: a new install has jobs to show while the company boards (many minutes) load.
+    remotive = refresh_remotive(force=force, report=report, dedupe=False)
+    github = refresh_github_lists(force=force, report=report, dedupe=False)
     summary = refresh_boards(force=force, report=report, dedupe=False)
-    summary["remotive"] = refresh_remotive(force=force, report=report, dedupe=False)
-    summary["github"] = refresh_github_lists(force=force, report=report, dedupe=False)
+    summary["remotive"], summary["github"] = remotive, github
     summary["duplicates"] = mark_duplicates()
     report(f"  {summary['duplicates']} duplicate postings hidden from search")
     summary["indexed"] = fill_match_features(report=report)
@@ -326,6 +331,14 @@ def refresh_in_background_if_stale():
         _thread = threading.Thread(target=_run_in_background, name="job-refresh", daemon=True)
         _thread.start()
         return True
+
+
+def start_first_download():
+    """When the app starts with no jobs at all (a new install), begin downloading right away
+    instead of waiting for someone to open the search page. Returns True if it is running."""
+    if JobPosting.objects.exists():
+        return False
+    return refresh_in_background_if_stale()
 
 
 # ---------------------------------------------------------------- keyword APIs

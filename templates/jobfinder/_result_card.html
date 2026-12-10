@@ -1,47 +1,18 @@
 {# One search result. Used by search_jobs.html for results and related postings. Needs `job` and `saved`. #}
 {% comment %}
-  Same card as the home page: [company letter] title / company / location / tags [>].
-  The match score is the "% match" tag; its details (score bars, skill chips) fold open
-  under "Why ...% match". The whole card opens the job (stretched link); the fold and the
-  skill chips stay clickable on top of it.
+  Just [job icon] title / company / location [bookmark]. Everything else is in the details
+  panel (_job_panel.html): clicking the card opens it beside the list, clicking again closes
+  it. On narrow screens the card opens the job's page instead. The match score waits in a <template> until
+  static/js/job-panel.js moves it into the panel.
 {% endcomment %}
-<div class="list-group-item job-card">
-  <span class="job-initial" aria-hidden="true">{{ job.company|first|upper }}</span>
+{% load job_icon %}
+<div class="list-group-item job-card" data-panel-url="{{ job.panel_url }}">
+  {% job_icon job %}
   <div class="job-body">
     <a class="job-title stretched-link" href="{{ job.get_absolute_url }}"><strong>{{ job.title }}</strong></a>
-    <span class="d-block small">
-      {{ job.company }}
-      <span data-company-rating="{{ job.employer_id|default:'' }}">{% include "jobfinder/_rating.html" with company=job.employer %}</span>
-    </span>
-    {% if job.location %}<span class="d-block small text-body-secondary">{{ job.location }}</span>{% endif %}
-    <span class="job-tags">
-      {% if job.fit %}<span class="pill pill-match match-score-pill" title="Match score: {{ job.fit.score }} / 100">{{ job.fit.score|floatformat:0 }}% match</span>{% endif %}
-      <span class="pill">{{ job.get_job_type_display }}</span>
-      {% if job.experience_level and job.experience_level != "intern" %}
-        <span class="pill">{{ job.get_experience_level_display }}</span>
-      {% endif %}
-      {% if job.salary_display %}
-        <span class="pill pill-pay">{{ job.salary_display }}</span>
-      {% endif %}
-      {% if job.expires_at %}
-        <span class="pill {% if job.days_left <= 7 %}pill-urgent{% endif %}">Closes {{ job.expires_at|date:"M j" }}</span>
-      {% endif %}
-    </span>
-    {% if job.fit %}
-    <details class="match-details">
-      <summary>Why {{ job.fit.score|floatformat:0 }}% match</summary>
-      <div class="match-bars small text-body-secondary mt-1">
-        <span title="How well the posting's text and skills match your resume">Resume fit {{ job.fit.resume_score|floatformat:0 }}<span class="match-bar"><span style="width: {{ job.fit.resume_score }}%"></span></span></span>
-        <span title="How well the title matches your search">Keywords {% if job.fit.keyword_score is None %}&ndash;{% else %}{{ job.fit.keyword_score|floatformat:0 }}{% endif %}<span class="match-bar"><span style="width: {{ job.fit.keyword_score|default:0 }}%"></span></span></span>
-        <span title="Pay compared with the other results">Salary {{ job.fit.salary_score|floatformat:0 }}<span class="match-bar"><span style="width: {{ job.fit.salary_score }}%"></span></span></span>
-      </div>
-      <div class="mt-1">
-        {% for s in job.fit.skills_matched|slice:":8" %}{% include "jobfinder/_skill_chip.html" with have=True %}{% endfor %}
-        {% for s in job.fit.skills_missing|slice:":6" %}{% include "jobfinder/_skill_chip.html" with have=False %}{% endfor %}
-        {% for f in job.fit.flags %}<span class="badge rounded-pill {% if f|slice:':9' == 'clearance' %}text-bg-danger{% else %}text-bg-warning-subtle text-warning-emphasis border border-warning-subtle{% endif %} me-1">{{ f }}</span>{% endfor %}
-      </div>
-    </details>
-    {% endif %}
+    <span class="d-block small">{{ job.company }}</span>
+    {% if job.location %}<span class="d-block small text-body-secondary text-truncate">{{ job.location }}</span>{% endif %}
   </div>
+  {% if job.fit %}<template data-fit>{% include "jobfinder/_job_fit.html" with fit=job.fit %}</template>{% endif %}
   {% include "jobfinder/_save_button.html" with job=job saved=saved %}
 </div>

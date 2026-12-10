@@ -57,6 +57,7 @@
       input.value = items[index].dataset.value;
       close();
       input.focus();
+      input.dispatchEvent(new Event("change", { bubbles: true })); // updates the job count
     }
 
     // The suggestion's text with the typed words in bold (built from text nodes, never HTML).
