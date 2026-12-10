@@ -102,6 +102,7 @@ class JobSearchForm(forms.Form):
     NO_RESUME = "none"
 
     def __init__(self, *args, resumes=(), title_options=(), location_options=(), **kwargs):
+        kwargs.setdefault("label_suffix", "")  # "Posted", not "Posted:"
         super().__init__(*args, **kwargs)
         self.title_options = title_options
         self.location_options = location_options
@@ -114,7 +115,7 @@ class JobSearchForm(forms.Form):
 
     @property
     def filter_count(self):
-        """How many filters are active: the Filters button badge, and whether the panel starts open.
+        """How many filters are active: the number on the Filters button.
 
         Matching against "None" counts, and so does a sort other than the default. The
         default is "Best match" when a resume is being matched against, else "Newest".

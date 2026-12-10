@@ -17,6 +17,13 @@ Window: pywebview (Microsoft Edge's WebView2 engine) draws the app in its own na
 If that isn't available, Microsoft Edge's app mode is used instead, with its own profile so
 that closing the window ends the program. If neither exists, a message says so.
 
+On a Mac and on Linux it works the same way, with the system's own web engine (Mac) or Qt
+(Linux) drawing the window. On a Mac the files above are in
+~/Library/Application Support/UMJobHelper instead.
+
+Running with --check starts the server, loads a page and quits: the release build uses it to
+make sure the program works (.github/workflows/release.yml).
+
 Running from source for testing:  set UMJOBHELPER_APP_DIR=<some folder>  then  python launcher.py
 """
 import ctypes
@@ -28,13 +35,15 @@ import threading
 import traceback
 from pathlib import Path
 
+from django_project.app_dir import app_dir
+
 APP_NAME = "UM Job Helper"
 PORT = 47821           # see listening_socket()
 WARM_UP_SECONDS = 10   # longest the splash screen waits for the warm-up
 FIRST_JOBS_SECONDS = 30  # first run only: longest it also waits for the first jobs to arrive
 MAROON = "#70193D"     # the logo's maroon: title bar, navbar and banners all use it
 FROZEN = getattr(sys, "frozen", False)
-APP_DIR = Path(os.environ.get("UMJOBHELPER_APP_DIR") or (Path(sys.executable).parent if FROZEN else Path(__file__).resolve().parent))
+APP_DIR = app_dir(Path(__file__).resolve().parent)
 LOG_FILE = APP_DIR / "UMJobHelper.log"
 
 LOADING_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>UM Job Helper</title><style>
@@ -53,15 +62,19 @@ h1{font-size:1.4rem;font-weight:600;margin:0 0 .35rem}p{margin:0;color:rgba(255,
 ERROR_HTML = """<!doctype html><html><head><meta charset="utf-8"><title>UM Job Helper</title></head>
 <body style="font-family:Segoe UI,system-ui,sans-serif;padding:2rem;color:#1F1A1C">
 <h2 style="color:#70193D">UM Job Helper couldn't start</h2>
-<p>Something went wrong while starting the app. Details were saved to <b>UMJobHelper.log</b>
-next to the program. Close this window and try again.</p></body></html>"""
+<p>Something went wrong while starting the app. Details were saved to <b>UMJobHelper.log</b>.
+Close this window and try again.</p></body></html>"""
 
 _server = None          # the running web server, so it can be stopped when the window closes
 _mutex = None           # keeps the "already running" lock alive for as long as the program runs
 
 
 def message_box(text, title=APP_NAME):
-    """A plain Windows message box (the program has no console to print to)."""
+    """A plain Windows message box (the program has no console to print to). Elsewhere the
+    message goes to the log."""
+    if os.name != "nt":
+        print(text, file=sys.stderr)
+        return
     try:
         ctypes.windll.user32.MessageBoxW(None, text, title, 0x10)
     except Exception:
@@ -154,9 +167,9 @@ def style_window():
 
 
 def logo_file():
-    """The logo as a Windows .ico file (inside the bundle when running as the exe)."""
+    """The logo for the window (inside the bundle when running as the built program)."""
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-    return base / "static" / "icons" / "app.ico"
+    return base / "static" / "icons" / ("app.ico" if os.name == "nt" else "apple-touch-icon.png")
 
 
 def listening_socket():
@@ -179,7 +192,7 @@ def listening_socket():
                 raise
 
 
-def start_server():
+def start_server(warm=True):
     """Set up the database and start the web server. Returns the address to open."""
     global _server
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "django_project.settings_exe")
@@ -193,7 +206,8 @@ def start_server():
     _server = create_server(get_wsgi_application(), sockets=[listening_socket()], threads=8)
     threading.Thread(target=_server.run, name="web-server", daemon=True).start()
     url = f"http://127.0.0.1:{_server.effective_port}/"
-    warm_up(url)
+    if warm:
+        warm_up(url)
     return url
 
 
@@ -249,6 +263,32 @@ def stop_server():
             traceback.print_exc()
 
 
+def window_engine():
+    if os.name == "nt":
+        return "edgechromium"
+    return None if sys.platform == "darwin" else "qt"
+
+
+def check():
+    """For the release build (--check): can the program start and show a page? Also loads the
+    window library, without opening a window. Returns 0 if so."""
+    import importlib
+    from urllib.request import urlopen
+
+    try:
+        engine = {"nt": "edgechromium"}.get(os.name) or ("cocoa" if sys.platform == "darwin" else "qt")
+        importlib.import_module(f"webview.platforms.{engine}")
+        url = start_server(warm=False)
+        for page in ("", "accounts/login/", "static/css/style.css"):
+            with urlopen(url + page, timeout=60) as response:
+                response.read()
+            print(f"OK /{page}")
+        return 0
+    except Exception:
+        traceback.print_exc()
+        return 1
+
+
 def run_in_native_window():
     """Show the app in its own window. Returns when the window is closed."""
     # Draw page colors exactly as written. By default the embedded browser shifts them to fit the
@@ -269,9 +309,10 @@ def run_in_native_window():
             traceback.print_exc()
             window.load_html(ERROR_HTML)
 
-    # gui="edgechromium": never fall back to Windows' old Internet Explorer engine.
+    # On Windows "edgechromium": never fall back to the old Internet Explorer engine.
+    # Linux uses Qt (it is packed with the program); a Mac has only one choice.
     # private_mode=False + storage_path: the window remembers your login between runs.
-    webview.start(boot, gui="edgechromium", private_mode=False, storage_path=str(APP_DIR / "webview-data"),
+    webview.start(boot, gui=window_engine(), private_mode=False, storage_path=str(APP_DIR / "webview-data"),
                   icon=str(logo_file()))   # the logo in the window's title bar and the taskbar
 
 
@@ -307,6 +348,10 @@ def main():
         except Exception:
             traceback.print_exc()
         return
+    if "--check" in sys.argv:
+        result = check()
+        sys.stdout.flush()
+        os._exit(result)
     if os.name == "nt":
         # Its own identity for the taskbar, so it shows the logo (and groups its windows) as UM Job Helper.
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("UMJobHelper.App")
@@ -317,12 +362,14 @@ def main():
     except Exception:
         traceback.print_exc()
         try:
-            if not run_in_edge_app():
+            if os.name != "nt":
+                message_box(f"UM Job Helper couldn't open its window. Details are in {LOG_FILE}")
+            elif not run_in_edge_app():
                 message_box("UM Job Helper needs Microsoft Edge's WebView2 (included with Windows 11 and "
                             "current Windows 10) or Microsoft Edge. Please install Microsoft Edge and try again.")
         except Exception:
             traceback.print_exc()
-            message_box("UM Job Helper couldn't start. Details are in UMJobHelper.log next to the program.")
+            message_box(f"UM Job Helper couldn't start. Details are in {LOG_FILE}")
     finally:
         stop_server()
         sys.stdout and sys.stdout.flush()

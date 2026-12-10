@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load match_fit %}
 
 {% block title %}{{ resume.name }} | UM Job Helper{% endblock %}
 
@@ -58,7 +59,7 @@
             <dd class="col-7">
               <form method="post" action="{% url 'documents:resume_skill' resume.pk %}" class="m-0">
                 {% csrf_token %}<input type="hidden" name="action" value="remove">
-                {% for s in resume.skills %}<button type="submit" name="skill" value="{{ s }}" class="badge text-bg-light border skill-chip me-1 mb-1" title="Click to remove “{{ s }}” from your skills">{{ s }}</button>{% empty %}None found{% endfor %}
+                {% for s in resume.skills %}<button type="submit" name="skill" value="{{ s }}" class="badge text-bg-light border skill-chip me-1 mb-1" title="Click to remove “{{ s|skill_name }}” from your skills">{{ s|skill_name }}</button>{% empty %}None found{% endfor %}
               </form>
             </dd>
             {% if profile.skills_removed %}
@@ -66,7 +67,7 @@
               <dd class="col-7">
                 <form method="post" action="{% url 'documents:resume_skill' resume.pk %}" class="m-0">
                   {% csrf_token %}<input type="hidden" name="action" value="add">
-                  {% for s in profile.skills_removed %}<button type="submit" name="skill" value="{{ s }}" class="badge text-bg-light border skill-chip text-decoration-line-through me-1 mb-1" title="Click to add “{{ s }}” back">{{ s }}</button>{% endfor %}
+                  {% for s in profile.skills_removed %}<button type="submit" name="skill" value="{{ s }}" class="badge text-bg-light border skill-chip text-decoration-line-through me-1 mb-1" title="Click to add “{{ s|skill_name }}” back">{{ s|skill_name }}</button>{% endfor %}
                 </form>
                 <div class="form-text">Left out of match scores even where your resume mentions them.</div>
               </dd>

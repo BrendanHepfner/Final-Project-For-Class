@@ -85,10 +85,10 @@
     if (event.key === "Escape" && !event.defaultPrevented) close();
   });
 
-  // Editing a skill reloads the page: come back to the same job.
+  // "Update scores" (after editing a skill) reloads the page: come back to the same job.
   document.addEventListener("click", (event) => {
     const card = selected();
-    if (card && event.target.closest("#job-panel .skill-chip")) {
+    if (card && event.target.closest(".skill-notice .btn")) {
       sessionStorage.setItem(KEEP, card.dataset.panelUrl);
     }
   }, true);

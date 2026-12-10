@@ -1,0 +1,4 @@
+# Only what the download website needs (see DEPLOY.md). The app itself uses requirements.txt.
+Django==6.1.3
+gunicorn
+whitenoise

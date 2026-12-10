@@ -1,6 +1,8 @@
-# Extra packages for building UMJobHelper.exe (see build_exe.bat). Install into the .venv with:
+# Extra packages for building the desktop app (see build_app.py). Install into the .venv with:
 #   .venv\Scripts\python.exe -m pip install -r requirements-exe.txt
 pyinstaller      # turns the project into a program
 waitress         # the web server the program runs (instead of Django's development server)
 whitenoise       # serves the CSS, JavaScript and icons from inside the program
-pywebview        # the program's own window (uses Microsoft Edge's WebView2)
+pywebview        # the program's own window (uses Microsoft Edge's WebView2 on Windows)
+pywebview[qt]; sys_platform == "linux"   # Linux draws the window with Qt
+Pillow; sys_platform == "darwin"         # makes the Mac app icon

@@ -29,11 +29,13 @@
       const h = have.has(chip.dataset.skill);
       chip.classList.toggle("have", h);
       chip.classList.toggle("missing", !h);
-      chip.classList.remove(...LOOK[h ? "missing" : "have"]);
-      chip.classList.add(...LOOK[h ? "have" : "missing"]);
+      if (chip.classList.contains("badge")) { // the search panel's buttons style themselves
+        chip.classList.remove(...LOOK[h ? "missing" : "have"]);
+        chip.classList.add(...LOOK[h ? "have" : "missing"]);
+      }
       chip.querySelector(".skill-mark").textContent = h ? "✓" : "✗";
       label(chip);
-      // Job page: move the chip under "Skills you have" / "Skills to add".
+      // Move the chip under the "have" or "missing" heading, where the page has them.
       const list = lists[h ? "have" : "missing"];
       if (list && chip.parentElement !== list) list.append(chip);
     });
@@ -41,6 +43,13 @@
       const empty = list && list.querySelector(".skill-empty");
       if (empty) empty.hidden = !!list.querySelector(".skill-chip");
     });
+    // "You have 5 of 9 skills this job asks for." (written the same way by match_fit.py)
+    const sentence = root.querySelector("[data-skill-sentence]");
+    if (sentence && lists.have && lists.missing) {
+      const mine = lists.have.querySelectorAll(".skill-chip").length;
+      const total = mine + lists.missing.querySelectorAll(".skill-chip").length;
+      sentence.textContent = `You have ${mine} of ${total} skill${total === 1 ? "" : "s"} this job asks for.`;
+    }
   }
 
   function show(text, ok) {

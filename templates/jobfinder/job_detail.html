@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load assets %}
-{% load job_icon %}
+{% load job_icon match_fit %}
 
 {% block title %}{{ job.title }} | UM Job Helper{% endblock %}
 
@@ -9,9 +9,9 @@
   <section class="page-banner">
     <div class="container">
       <a class="banner-back" href="{{ back.url }}"><i class="bi bi-arrow-left"></i> {{ back.label }}</a>
-      <div class="d-flex flex-wrap align-items-center gap-3">
+      <div class="d-flex align-items-start gap-3">
         {% job_icon job %}
-        <div>
+        <div class="min-w-0">
           <h1 class="h3">{{ job.title }}</h1>
           <div class="hero-sub">{{ job.company }}{% if job.location %} &middot; {{ job.location }}{% endif %}</div>
         </div>
@@ -63,20 +63,23 @@
         <div class="card" id="resume-fit" data-skill-url="{% url 'documents:resume_skill' comparison.resume.pk %}" data-csrf="{{ csrf_token }}">
           <div class="card-body">
             <h2 class="h5">How you compare <span class="fs-6 fw-normal text-body-secondary">(<a href="{{ comparison.resume.get_absolute_url }}">{{ comparison.resume.name }}</a>)</span></h2>
-            <dl class="row small mb-0">
-              <dt class="col-sm-3">Skills you have</dt>
-              <dd class="col-sm-9" data-skill-list="have"><span class="skill-empty text-body-secondary"{% if comparison.matched %} hidden{% endif %}>None of the skills this posting lists</span>{% for s in comparison.matched %}{% include "jobfinder/_skill_chip.html" with have=True %}{% endfor %}</dd>
-              <dt class="col-sm-3">Skills to add</dt>
-              <dd class="col-sm-9" data-skill-list="missing"><span class="skill-empty text-body-secondary"{% if comparison.missing %} hidden{% endif %}>None. Your resume covers every skill it lists</span>{% for s in comparison.missing %}{% include "jobfinder/_skill_chip.html" with have=False %}{% endfor %}</dd>
-              {% if job.min_years_experience is not None %}
-                <dt class="col-sm-3">Experience</dt>
-                <dd class="col-sm-9">Asks for {{ job.min_years_experience }}+ years; your resume shows {{ comparison.resume.total_yoe|floatformat:1 }}{% if comparison.years_short %} <span class="badge text-bg-warning">short</span>{% endif %}</dd>
-              {% endif %}
-              {% if job.degree %}
-                <dt class="col-sm-3">Degree</dt>
-                <dd class="col-sm-9">{{ job.get_degree_display }} {% if job.degree_required %}required{% else %}preferred{% endif %}; yours: {{ comparison.resume.get_degree_display|default:"not found on resume" }}{% if comparison.degree_short %} <span class="badge text-bg-warning">short</span>{% endif %}</dd>
-              {% endif %}
-            </dl>
+            {% skill_summary comparison.matched comparison.missing as summary %}
+            <p class="text-body-secondary mb-0" data-skill-sentence>{{ summary.sentence }}</p>
+            {% if summary.has_skills %}
+              {% include "jobfinder/_match_skills.html" %}
+            {% endif %}
+            {% if job.min_years_experience is not None or job.degree %}
+              <dl class="row small mb-0 mt-3">
+                {% if job.min_years_experience is not None %}
+                  <dt class="col-sm-3">Experience</dt>
+                  <dd class="col-sm-9">Asks for {{ job.min_years_experience }}+ years; your resume shows {{ comparison.resume.total_yoe|floatformat:1 }}{% if comparison.years_short %} <span class="badge text-bg-warning">short</span>{% endif %}</dd>
+                {% endif %}
+                {% if job.degree %}
+                  <dt class="col-sm-3">Degree</dt>
+                  <dd class="col-sm-9">{{ job.get_degree_display }} {% if job.degree_required %}required{% else %}preferred{% endif %}; yours: {{ comparison.resume.get_degree_display|default:"not found on resume" }}{% if comparison.degree_short %} <span class="badge text-bg-warning">short</span>{% endif %}</dd>
+                {% endif %}
+              </dl>
+            {% endif %}
           </div>
         </div>
       {% elif user.is_authenticated %}

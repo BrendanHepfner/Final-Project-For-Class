@@ -375,7 +375,7 @@ class PairingScoreTests(MediaTestCase):
         scores = [j.fit["score"] for j in jobs]
         self.assertTrue(jobs and all(j.fit for j in jobs))
         self.assertEqual(scores, sorted(scores, reverse=True))
-        self.assertContains(response, "match-score")
+        self.assertContains(response, "match-ring")
         # Another sort still shows the scores.
         response = self.client.get(reverse("jobfinder:search_jobs"), {"q": "intern", "sort": "title"})
         titles = [j.title for j in response.context["page_obj"]]
@@ -529,8 +529,8 @@ class SkillChipTests(MediaTestCase):
         job = posting(1, description="We need python, rust and kubernetes. " * 10)
         r = self.client.get(reverse("jobfinder:search_jobs"))
         self.assertContains(r, f'data-skill-url="{self.url}"')
-        self.assertContains(r, 'skill-chip have text-bg-success-subtle text-success-emphasis border-success-subtle me-1" data-skill="python"')
-        self.assertContains(r, 'skill-chip missing text-bg-danger-subtle text-danger-emphasis border-danger-subtle me-1" data-skill="rust"')
+        self.assertContains(r, 'class="match-skill skill-chip have" data-skill="python"')
+        self.assertContains(r, 'class="match-skill skill-chip missing" data-skill="rust"')
         self.assertContains(r, "js/skill-chips.js")
         r = self.client.get(job.get_absolute_url())
         self.assertContains(r, f'data-skill-url="{self.url}"')

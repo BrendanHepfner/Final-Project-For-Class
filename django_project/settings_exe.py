@@ -14,18 +14,19 @@ JavaScript and icons. All of the app's files live next to the .exe:
 import os
 import secrets
 import sys
-from pathlib import Path
 
+from .app_dir import app_dir
 from .settings import *  # noqa: F401,F403
 
 FROZEN = getattr(sys, "frozen", False)
 # Running from source (python launcher.py) can pretend to be the exe: set
 # UMJOBHELPER_APP_DIR to a folder and the data files go there instead.
 _APP_DIR_OVERRIDE = os.environ.get("UMJOBHELPER_APP_DIR")
-APP_DIR = Path(_APP_DIR_OVERRIDE) if _APP_DIR_OVERRIDE else (Path(sys.executable).parent if FROZEN else BASE_DIR)  # noqa: F405
+APP_DIR = app_dir(BASE_DIR)  # noqa: F405
 
 if FROZEN or _APP_DIR_OVERRIDE:
-    # Data goes next to the .exe, not inside the bundle folder that holds the code.
+    # Data goes next to the program (see app_dir.py), not inside the folder that holds the code.
+    APP_DIR.mkdir(parents=True, exist_ok=True)
     DATABASES["default"]["NAME"] = APP_DIR / "db.sqlite3"  # noqa: F405
     DATABASES["default"]["OPTIONS"]["init_command"] = sqlite_init_command(APP_DIR)  # noqa: F405
     # Keep each server thread's connection (and what it has cached) open between pages.

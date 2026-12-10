@@ -1,4 +1,5 @@
 import os
+import re
 from datetime import date, timedelta
 from io import StringIO
 from unittest import mock
@@ -945,6 +946,7 @@ class HomePageTests(TestCase):
         self.assertContains(r, f'href="{reverse("jobfinder:contact")}"')
         r = self.client.get(reverse("jobfinder:contact"))
         self.assertContains(r, "mailto:butcherthomas06@gmail.com")
+        self.assertContains(r, "mailto:jaceoreagan@gmail.com")
         for name in ("Thomas Butcher", "Brendan Hepfner", "Jace O'Reagan", "Benjamin Barlog"):
             self.assertContains(r, name.replace("'", "&#x27;"))  # as HTML writes an apostrophe
         self.assertContains(r, "https://github.com/BrendanHepfner/Final-Project-For-Class")
@@ -1177,3 +1179,94 @@ class SavedJobStatusTests(TestCase):
         self.assertContains(r, "Back to search")
         self.assertNotContains(r, "Back to saved jobs")
 
+
+
+class MatchSectionTests(TestCase):
+    """The resume match box in the search page's details panel."""
+
+    def render(self, score, have=(), missing=()):
+        from django.template.loader import render_to_string
+
+        fit = {"score": score, "resume_score": 70, "keyword_score": None, "salary_score": 8,
+               "skills_matched": list(have), "skills_missing": list(missing), "flags": []}
+        return render_to_string("jobfinder/_job_fit.html", {"fit": fit})
+
+    def test_score_circle_and_skills_without_the_bars(self):
+        html = self.render(61, have=["excel"], missing=["cad", "communication", "requirements"])
+        self.assertIn("61%", html)
+        self.assertIn("Good match", html)
+        self.assertIn("You have 1 of 4 skills this job asks for.", html)
+        self.assertIn('data-skill="excel"', html)
+        self.assertIn('data-skill="cad"', html)
+        for removed in ("Resume fit", "Keywords", "Salary", "match-bar"):
+            self.assertNotIn(removed, html)
+
+    def test_words_follow_the_score(self):
+        for score, word in [(90, "Great match"), (55, "Good match"), (40, "Fair match"), (10, "Low match")]:
+            self.assertIn(word, self.render(score))
+        self.assertIn("doesn&#x27;t list specific skills", self.render(10))
+
+
+class ScrollHeaderTests(TestCase):
+    def test_every_page_loads_the_animation_and_names_special_headers(self):
+        with mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False):
+            for name, title in [("jobfinder:home", "Welcome"), ("jobfinder:search_jobs", "Search jobs")]:
+                r = self.client.get(reverse(name))
+                self.assertContains(r, "js/scroll-header.js")
+                self.assertContains(r, f'data-nav-title="{title}"')
+            self.assertContains(self.client.get(reverse("jobfinder:contact")), "js/scroll-header.js")
+
+
+
+class ReviewFixTests(TestCase):
+    """Problems found going through the whole site."""
+
+    def setUp(self):
+        patcher = mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        cache.clear()
+        self.job = JobPosting.objects.create(
+            title="Analyst", company="Co", location="Austin, TX; Missoula, MT; Remote - USA",
+            apply_url="https://example.com")
+
+    def test_distance_menu_shows_what_is_searched(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"q": "analyst"})
+        self.assertEqual(r.context["form"]["radius"].value(), "50")
+
+    def test_filter_panel_starts_closed(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"sort": "title", "job_type": "full_time"})
+        self.assertContains(r, '<div class="collapse" id="filterPanel">')
+
+    def test_each_default_filter_button_has_its_own_box(self):
+        self.client.force_login(get_user_model().objects.create_user(username="boxes"))
+        html = self.client.get(reverse("settings")).content.decode()
+        section = html[html.index('id="filters"'):html.index('id="sites"')]
+        ids = re.findall(r'<input type="checkbox" class="btn-check" name="\w+" id="([^"]+)"', section)
+        self.assertEqual(len(ids), 7)
+        self.assertEqual(len(set(ids)), 7)
+        for box in ids:
+            self.assertIn(f'<label class="chip" for="{box}">', section)
+
+    def test_places_are_suggested_one_at_a_time(self):
+        r = self.client.get(reverse("jobfinder:search_suggestions"), {"field": "location", "q": "mis"})
+        self.assertEqual(r.json()["results"], ["Missoula, MT"])
+
+    def test_skill_names(self):
+        from .templatetags.match_fit import skill_name, skill_summary
+
+        for raw, shown in [("sql", "SQL"), ("javascript", "JavaScript"), ("machine learning", "Machine Learning"),
+                           ("excel", "Excel"), ("iOS", "iOS")]:
+            self.assertEqual(skill_name(raw), shown)
+        self.assertEqual(skill_summary([], [])["sentence"], "This job doesn't list specific skills.")
+
+    def test_saved_job_page_lights_up_saved_jobs_and_remove_confirms_in_place(self):
+        user = get_user_model().objects.create_user(username="saver")
+        saved = Application.objects.create(user=user, job=self.job)
+        self.client.force_login(user)
+        r = self.client.get(reverse("jobfinder:tracker"))
+        self.assertContains(r, "Remove this job from your list?")
+        self.assertContains(r, f'action="{reverse("jobfinder:application_delete", args=[saved.pk])}"')
+        html = self.client.get(self.job.get_absolute_url(), {"from": "saved"}).content.decode()
+        self.assertRegex(html, r'nav-item-x active" href="/tracker/"')
+        self.assertNotRegex(html, r'nav-item-x active" href="/search/"')

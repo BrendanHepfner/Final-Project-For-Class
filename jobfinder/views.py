@@ -21,6 +21,8 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import fulltext, geo, matching, scraper
+from accounts.forms import ProfileForm
+
 from .forms import DEFAULT_RADIUS, CompanySiteForm, HomeLocationForm, JobSearchForm
 from .models import Application, Company, JobPosting, UserCompanySite
 
@@ -74,7 +76,7 @@ HOME_FAQ = [
      "{hours} hours ago."),
     ("How does the match score work?",
      "It looks at how well your resume fits the posting, how well the title matches your search, and the pay. "
-     "Click a job in your search results to see each part."),
+     "Click a job in your search results to see your score and which of its skills you have."),
     ("What kind of resume can I upload?",
      "A PDF, Word (DOCX) or plain text file, up to {megabytes} MB."),
     ("Can I fix skills the app got wrong?",
@@ -84,7 +86,7 @@ HOME_FAQ = [
     ("How do I keep track of my applications?",
      "Save a job, then open Saved Jobs and use Update Status to mark it Applied, Interview, Offer or Rejected."),
     ("What if a company I want isn't listed?",
-     "Paste its careers page on My Information. This works for sites run by Greenhouse, Lever, Ashby, "
+     "Paste its careers page under Company sites in Settings. This works for sites run by Greenhouse, Lever, Ashby, "
      "Workday and SmartRecruiters."),
 ]
 # The people listed on the Contact page. Thomas's email is the main contact; add the
@@ -93,7 +95,7 @@ CONTACT_EMAIL = "butcherthomas06@gmail.com"
 TEAM = [
     {"name": "Thomas Butcher", "email": CONTACT_EMAIL},
     {"name": "Brendan Hepfner", "email": ""},
-    {"name": "Jace O'Reagan", "email": ""},
+    {"name": "Jace O'Reagan", "email": "jaceoreagan@gmail.com"},
     {"name": "Benjamin Barlog", "email": ""},
 ]
 
@@ -205,8 +207,10 @@ def _all_suggestions(field):
             .distinct()
         )
         if field == "location":
-            # Remote is its own filter, so locations that mention it are never suggested.
-            values = [place for place in values if "remote" not in place.lower()]
+            # A posting can list many places ("Austin, TX; Denver, CO"): suggest them one at a
+            # time. Remote is its own filter, so places that mention it are never suggested.
+            places = (place.strip() for value in values for place in re.split(r"[;|]", value))
+            values = _suggestions(p for p in places if p and len(p) <= 60 and "remote" not in p.lower())
         cache.set(key, values, SUGGESTION_CACHE_SECONDS)
     return values
 
@@ -316,6 +320,19 @@ def _read_search(request):
         data = request.GET.copy()
         data["location"] = home_location
         data.setdefault("radius", request.user.search_radius or DEFAULT_RADIUS)
+    # The same for default filters, when this is a new search (nothing chosen in the address).
+    if request.user.is_authenticated and set(request.GET) <= {"show", "page"}:
+        defaults = {"job_type": request.user.default_job_types,
+                    "arrangement": request.user.default_arrangements}
+        if any(defaults.values()):
+            data = data.copy()
+            for name, values in defaults.items():
+                data.setlist(name, values)
+    # A search opened from a link may not say how far: use the usual distance, and show it
+    # (left blank, the menu would show its first choice instead).
+    if data and not data.get("radius"):
+        data = data.copy()
+        data["radius"] = DEFAULT_RADIUS
     form = JobSearchForm(data or None, resumes=resumes)
     return resumes, form, form.cleaned_data if form.is_valid() else {}
 
@@ -594,13 +611,14 @@ def job_detail(request, pk):
         request.user.is_authenticated
         and Application.objects.filter(user=request.user, job=job).exists()
     )
-    if request.GET.get("from") == "saved":
+    from_saved = request.GET.get("from") == "saved"
+    if from_saved:
         back = {"label": "Back to saved jobs", "url": reverse("jobfinder:tracker")}
     else:
         back = {"label": "Back to search", "url": reverse("jobfinder:search_jobs")}
     return render(request, "jobfinder/job_detail.html", {
         "job": job, "saved": saved, "comparison": _compare_to_resume(request.user, job),
-        "looking_up": looking_up, "back": back,
+        "looking_up": looking_up, "back": back, "from_saved": from_saved,
     })
 
 
@@ -677,22 +695,29 @@ def _next_page(request):
 
 
 @login_required
-def user_information(request, site_form=None, location_form=None):
-    """/profile/ - the logged-in user's basic information, resumes, and the company
-    careers sites they've added."""
+def user_information(request, profile_form=None):
+    """/profile/ - the logged-in user's name and email, and their resumes.
+    (Home location, company sites and the rest are on the Settings page.)"""
     return render(
         request,
         "jobfinder/user_information.html",
         {
-            "site_form": site_form or CompanySiteForm(),
-            "company_sites": request.user.company_sites.select_related("board"),
-            "location_form": location_form or HomeLocationForm(initial={
-                "home_location": request.user.home_location,
-                "search_radius": request.user.search_radius or DEFAULT_RADIUS,
-            }),
+            "profile_form": profile_form or ProfileForm(instance=request.user),
+            "editing": profile_form is not None,
             "resumes": request.user.resumes.all(),
         },
     )
+
+
+def _settings(request, section, **forms):
+    """The Settings page with one section open (and any form errors)."""
+    from accounts.views import settings_page
+
+    return settings_page(request, open_section=section, **forms)
+
+
+def _to_settings(section):
+    return redirect(f"{reverse('settings')}?open={section}")
 
 
 @login_required
@@ -701,7 +726,7 @@ def save_home_location(request):
     """POST /profile/location/ - where this user's job searches start. Blank turns it off."""
     form = HomeLocationForm(request.POST)
     if not form.is_valid():
-        return user_information(request, location_form=form)
+        return _settings(request, "location", location_form=form)
     request.user.home_location = form.cleaned_data["home_location"]
     request.user.search_radius = form.cleaned_data["search_radius"] or DEFAULT_RADIUS
     request.user.save(update_fields=["home_location", "search_radius"])
@@ -709,7 +734,7 @@ def save_home_location(request):
         messages.success(request, f"Saved. Job searches now start near {request.user.home_location}.")
     else:
         messages.success(request, "Home location removed.")
-    return redirect("jobfinder:user_information")
+    return _to_settings("location")
 
 
 @login_required
@@ -718,12 +743,12 @@ def add_company_site(request):
     """POST /profile/sites/ - find the job board behind a careers site and pull its jobs."""
     form = CompanySiteForm(request.POST)
     if not form.is_valid():
-        return user_information(request, site_form=form)
+        return _settings(request, "sites", site_form=form)
     try:
         site, summary = scraper.add_company_site(request.user, form.cleaned_data["url"])
     except scraper.SiteNotSupported as e:
         form.add_error("url", str(e))
-        return user_information(request, site_form=form)
+        return _settings(request, "sites", site_form=form)
     board = site.board
     if summary is None:  # big paged board, downloading in the background
         messages.success(
@@ -737,7 +762,7 @@ def add_company_site(request):
             f"Added {board.name} ({board.get_ats_display()}): {board.job_count} open "
             f"posting{'s' if board.job_count != 1 else ''} now in search.",
         )
-    return redirect("jobfinder:user_information")
+    return _to_settings("sites")
 
 
 @login_required
@@ -748,7 +773,7 @@ def remove_company_site(request, pk):
     name = site.board.name
     scraper.remove_company_site(site)
     messages.success(request, f"Removed {name}.")
-    return redirect("jobfinder:user_information")
+    return _to_settings("sites")
 
 
 @login_required

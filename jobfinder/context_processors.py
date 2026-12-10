@@ -24,6 +24,16 @@ def stylesheet(request):
     return {"style_url": versioned("css/style.css")}
 
 
+def appearance(request):
+    """The user's theme and text size, for the <html> tag. Logged out: follow the computer."""
+    user = getattr(request, "user", None)
+    signed_in = user is not None and user.is_authenticated
+    return {
+        "theme": user.theme if signed_in else "system",
+        "text_size": user.text_size if signed_in else "normal",
+    }
+
+
 def site_footer(request):
     search = reverse("jobfinder:search_jobs")
     home = reverse("jobfinder:home")
@@ -33,6 +43,7 @@ def site_footer(request):
         account = [
             ("Saved Jobs", reverse("jobfinder:tracker")),
             ("My Information", reverse("jobfinder:user_information")),
+            ("Settings", reverse("settings")),
             ("Upload a resume", reverse("documents:resume_upload")),
         ]
     else:
