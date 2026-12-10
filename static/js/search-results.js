@@ -1,4 +1,4 @@
-// Search page: searching, filtering, sorting and paging replace only the results, not the page.
+// Search page: searching, filtering, sorting and "Show more" replace only the results, not the page.
 // The server still sends whole pages; this takes the results out of them. Addresses, Back and
 // Forward work as usual, and if anything goes wrong the browser just opens the address.
 (function () {
@@ -36,11 +36,40 @@
     return known && Date.now() - known.time < KEEP_MS ? known.page : fetchPage(url);
   }
 
+  // The number on the button under Filters follows the keywords, location and filters as
+  // they change, before anything is searched (views.search_count).
+  let countTimer;
+  let countAsked = 0; // answers to older questions are dropped
+
+  function updateCount() {
+    clearTimeout(countTimer);
+    const mine = ++countAsked;
+    countTimer = setTimeout(async () => {
+      const button = form.querySelector("[data-apply-button]");
+      if (!button) return;
+      const query = new URL(formAddress(form)).search;
+      try {
+        const response = await fetch(button.dataset.countUrl + query, { headers: { Accept: "application/json" } });
+        if (!response.ok) return;
+        const { label } = await response.json();
+        if (mine === countAsked) button.textContent = label;
+      } catch (error) {
+        // The number just stays as it was; searching still works.
+      }
+    }, 350);
+  }
+
+  for (const type of ["input", "change"]) {
+    form.addEventListener(type, () => { if (!syncing) updateCount(); });
+  }
+
   // Make the search form show what the new page's form shows (Back, Clear all...).
   function syncForm(page, keepTyping) {
     const order = [...form.elements].filter((el) => el.id && el.name);
     // "Match against" first: it decides whether Sort by has "Best match" (match-sort.js).
     order.sort((a, b) => (b.name === "resume") - (a.name === "resume"));
+    clearTimeout(countTimer); // the new page brings its own count
+    countAsked++;
     syncing = true;
     try {
       for (const el of order) {
@@ -55,9 +84,12 @@
     } finally {
       syncing = false;
     }
-    const filters = form.querySelector('[data-bs-target="#filterPanel"]');
-    const newFilters = page.querySelector('#search-form [data-bs-target="#filterPanel"]');
-    if (filters && newFilters) filters.innerHTML = newFilters.innerHTML;
+    // The Filters badge, and the job count on the button under the filters.
+    for (const selector of ['[data-bs-target="#filterPanel"]', "[data-apply-button]"]) {
+      const old = form.querySelector(selector);
+      const fresh = page.querySelector("#search-form " + selector);
+      if (old && fresh) old.innerHTML = fresh.innerHTML;
+    }
   }
 
   // how: "push" a new address, "replace" the current one, or "back" (it is already there)
@@ -75,7 +107,7 @@
       if (how === "push" && url !== location.href) {
         history.replaceState({ results: true, y: scrollY }, "");
         history.pushState({ results: true }, "", url);
-      }
+      } else if (how === "replace") history.replaceState({ results: true }, "", url);
       results.replaceChildren(...document.importNode(fresh, true).childNodes);
       syncForm(page, how !== "back");
       ahead.clear();
@@ -105,7 +137,8 @@
 
   function formAddress(source) {
     const params = new URLSearchParams();
-    for (const [name, value] of new FormData(source)) if (value !== "") params.append(name, value);
+    // An emptied location box is sent too, or a saved home location would fill it back in.
+    for (const [name, value] of new FormData(source)) if (value !== "" || name === "location") params.append(name, value);
     const query = params.toString();
     return location.origin + location.pathname + (query ? "?" + query : "");
   }
@@ -113,25 +146,33 @@
   // Capture: runs before the base page's handler that shows the loading message.
   document.addEventListener("submit", (event) => {
     const source = event.target;
-    const jump = source.matches(".page-jump");
-    if (source !== form && !jump) return;
+    if (source !== form) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!syncing) show(formAddress(source), { toTop: jump });
+    if (!syncing) show(formAddress(source));
   }, true);
 
-  const LINKS = "#results .pagination a, a[data-results-link]";
+  // "Show more jobs": the same list with more on the end, so the screen stays where it is.
+  async function showMore(link) {
+    const count = results.querySelectorAll(".job-card").length;
+    link.classList.add("disabled");
+    const y = scrollY;
+    await show(link.href, { how: "replace", y });
+    const next = results.querySelectorAll(".job-card .job-title")[count]; // first new job
+    if (next) next.focus({ preventScroll: true });
+  }
 
   document.addEventListener("click", (event) => {
-    const link = event.target.closest(LINKS);
+    const link = event.target.closest("a[data-results-link]");
     if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    show(link.href, { toTop: link.matches(".pagination a") });
+    if (link.matches("[data-show-more]")) showMore(link);
+    else show(link.href);
   });
 
   for (const type of ["pointerover", "focusin"]) {
     document.addEventListener(type, (event) => {
-      const link = event.target.closest && event.target.closest("#results .pagination a");
+      const link = event.target.closest && event.target.closest("[data-show-more]");
       if (link) loadAhead(link.href);
     });
   }
