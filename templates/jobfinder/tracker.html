@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load job_icon %}
 
 {% block title %}Saved Jobs | UM Job Helper{% endblock %}
 
@@ -17,7 +18,7 @@
     <div class="job-list">
       {% for app in applications %}
         <div class="job-card reveal">
-          <span class="job-initial" aria-hidden="true">{{ app.job.company|first|upper }}</span>
+          {% job_icon app.job %}
           <div class="job-body">
             <a class="job-title stretched-link" href="{{ app.job.get_absolute_url }}">{{ app.job.title }}</a>
             <span class="d-block small">{{ app.job.company }}</span>

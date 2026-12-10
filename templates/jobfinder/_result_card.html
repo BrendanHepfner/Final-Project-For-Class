@@ -1,12 +1,13 @@
 {# One search result. Used by search_jobs.html for results and related postings. Needs `job` and `saved`. #}
 {% comment %}
-  Same card as the home page: [company letter] title / company / location / tags [>].
+  Same card as the home page: [job icon] title / company / location / tags [>].
   The match score is the "% match" tag; its details (score bars, skill chips) fold open
   under "Why ...% match". The whole card opens the job (stretched link); the fold and the
   skill chips stay clickable on top of it.
 {% endcomment %}
+{% load job_icon %}
 <div class="list-group-item job-card">
-  <span class="job-initial" aria-hidden="true">{{ job.company|first|upper }}</span>
+  {% job_icon job %}
   <div class="job-body">
     <a class="job-title stretched-link" href="{{ job.get_absolute_url }}"><strong>{{ job.title }}</strong></a>
     <span class="d-block small">
