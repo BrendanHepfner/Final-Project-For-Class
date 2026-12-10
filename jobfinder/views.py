@@ -4,6 +4,7 @@ from datetime import timedelta
 from functools import wraps
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
@@ -42,7 +43,59 @@ def _page_caching(view):
     return wrapper
 
 
-HOME_JOB_COUNT = 5
+HOME_INTRO = (
+    "A job search tool for students. Find openings, check how they fit your resume, "
+    "and keep track of where you've applied."
+)
+HOME_MISSION = (
+    "To make job searching simpler for students: one place to find openings, "
+    "see where you fit, and keep track of every application."
+)
+# "What you can do here": (title, text)
+HOME_FEATURES = [
+    ("Search in one place",
+     "Openings from many company job boards, with filters for internships, remote work and deadlines."),
+    ("See how you match",
+     "Upload your resume and each job shows which of its skills you have and which you're missing."),
+    ("Keep track",
+     "Save jobs, mark where each application stands, and add notes for yourself."),
+]
+HOME_FAQ_PREVIEW = 3  # how many questions show before "Show all"
+# Homepage FAQ: (question, answer). {hours} and {megabytes} are filled in from settings.
+HOME_FAQ = [
+    ("Do I need an account?",
+     "No, you can search without one. An account lets you save jobs, upload a resume and track your applications."),
+    ("Is it free?",
+     "Yes. UM Job Helper is a student project, and there's nothing to pay for."),
+    ("Where do the jobs come from?",
+     "Mostly from companies' own job boards. The apply button takes you to the original posting."),
+    ("How often are the jobs updated?",
+     "When you search, the app looks for new postings in the background if its last check was more than "
+     "{hours} hours ago."),
+    ("How does the match score work?",
+     "It looks at how well your resume fits the posting, how well the title matches your search, and the pay. "
+     "Open \u201cWhy \u2026 match\u201d under a search result to see each part."),
+    ("What kind of resume can I upload?",
+     "A PDF, Word (DOCX) or plain text file, up to {megabytes} MB."),
+    ("Can I fix skills the app got wrong?",
+     "Yes. Click a skill on a job to add or remove it, or edit your skills on your resume's page."),
+    ("Who can see my resume?",
+     "Only you. It's read on this server to work out your matches and isn't sent anywhere else."),
+    ("How do I keep track of my applications?",
+     "Save a job, then open Saved Jobs to set it to Applied, Interview, Offer or Rejected and add notes."),
+    ("What if a company I want isn't listed?",
+     "Paste its careers page on My Information. This works for sites run by Greenhouse, Lever, Ashby, "
+     "Workday and SmartRecruiters."),
+]
+# The people listed on the Contact page. Thomas's email is the main contact; add the
+# others' emails between the quotes when you have them (a blank one is simply not shown).
+CONTACT_EMAIL = "butcherthomas06@gmail.com"
+TEAM = [
+    {"name": "Thomas Butcher", "email": CONTACT_EMAIL},
+    {"name": "Brendan Hepfner", "email": ""},
+    {"name": "Jace O'Reagan", "email": ""},
+    {"name": "Benjamin Barlog", "email": ""},
+]
 
 
 def _cards(postings=None):
@@ -54,39 +107,55 @@ def _cards(postings=None):
 
 @_page_caching
 def home(request):
-    """/ - the homepage: a search bar, job suggestions, and (when logged in)
-    a count of the user's saved jobs by status.
+    """/ - the homepage: introduction, mission statement, what you can do, FAQ.
+    No job listings. Only the first few questions show unless the address has ?faq=all.
 
-    Suggestions: with a resume, the open postings that best match it (the same
-    score the search page shows); without one, the newest open postings.
+    The greeting and the buttons depend on whether someone is logged in.
     """
-    today = timezone.localdate()
-    # Same postings and order as an empty search, so the match scores are the same too.
-    open_jobs = (
-        JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True)
-        .filter(Q(expires_at__isnull=True) | Q(expires_at__gte=today))
-        .order_by(F("date_posted").desc(nulls_last=True), "title")
-    )
-
-    # The resume to match against: the primary one (Resume.Meta orders it first).
-    resume = request.user.resumes.first() if request.user.is_authenticated else None
-    if resume:
-        ids = list(open_jobs.values_list("pk", flat=True))
-        fits = matching.score_results(ids, resume) if ids else {}
-        best = sorted(ids, key=lambda pk: -fits.score(pk))[:HOME_JOB_COUNT]  # ties stay newest-first
-        found = _cards().in_bulk(best)
-        jobs = [found[pk] for pk in best if pk in found]
-        for job in jobs:
-            job.fit = fits.get(job.pk)
+    search = {"label": "Search jobs", "url": reverse("jobfinder:search_jobs")}
+    if request.user.is_authenticated:
+        heading = f"Welcome back, {request.user.first_name or request.user.username}"
+        saved = {"label": "Saved jobs", "url": reverse("jobfinder:tracker")}
+        buttons = [search, saved]
     else:
-        jobs = list(_cards(open_jobs)[:HOME_JOB_COUNT])
+        heading = "Welcome to UM Job Helper"
+        buttons = [search, {"label": "Sign up", "url": reverse("signup")}]
+
+    faq = _faq()
+    show_all = request.GET.get("faq") == "all"
+    home_url = reverse("jobfinder:home")
+    if show_all:
+        faq_toggle = {"label": "Show fewer questions", "url": f"{home_url}#faq"}
+    else:
+        faq_toggle = {"label": f"Show all {len(faq)} questions", "url": f"{home_url}?faq=all#faq"}
 
     return render(request, "jobfinder/home.html", {
-        "jobs": jobs,
-        "recommended": bool(resume),
-        "resume": resume,
-        "status_counts": _status_counts(request.user),
+        "heading": heading,
+        "intro": HOME_INTRO,
+        "mission": HOME_MISSION,
+        "features": HOME_FEATURES,
+        "faq": faq if show_all else faq[:HOME_FAQ_PREVIEW],
+        "faq_toggle": faq_toggle,
+        "buttons": _banner_buttons(buttons),
     })
+
+
+def _faq():
+    values = {
+        "hours": settings.JOB_FETCH.get("BOARD_CACHE_HOURS", 6),
+        "megabytes": settings.RESUME_MAX_BYTES // (1024 * 1024),
+    }
+    return [(question, answer.format(**values)) for question, answer in HOME_FAQ]
+
+
+def contact(request):
+    """/contact/ - who made the site, how to reach them, and a link to the code."""
+    return render(request, "jobfinder/contact.html", {"contact_email": CONTACT_EMAIL, "team": TEAM})
+
+
+def _banner_buttons(buttons):
+    """Buttons on a maroon banner: the first is solid white, the rest are outlined."""
+    return [{**button, "style": "btn-light" if i == 0 else "btn-outline-light"} for i, button in enumerate(buttons)]
 
 
 # How each "Sort by" choice orders the results. Postings with no date go last.
