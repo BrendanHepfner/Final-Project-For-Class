@@ -1,6 +1,8 @@
 from django import forms
 from django.utils.html import format_html, format_html_join
 
+from accounts.models import LocationWeight
+
 from . import geo
 from .models import JobPosting
 
@@ -176,6 +178,7 @@ class HomeLocationForm(forms.Form):
         choices=RADIUS_CHOICES,
         widget=forms.Select(attrs={"class": "form-select"}),
     )
+    location_weight = forms.ChoiceField(required=False, choices=LocationWeight.choices)
 
     def clean_home_location(self):
         value = self.cleaned_data["home_location"].strip()

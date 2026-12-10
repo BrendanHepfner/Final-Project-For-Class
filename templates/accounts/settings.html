@@ -82,6 +82,15 @@
               {% endfor %}
             </div>
           </fieldset>
+          <fieldset>
+            <legend class="setting-sub">With &ldquo;Any&rdquo; distance, rank nearby jobs</legend>
+            <div class="chips">
+              {% for value, label, chosen in weights %}
+                <input type="radio" class="btn-check" name="location_weight" id="weight-{{ value }}" value="{{ value }}"{% if chosen %} checked{% endif %}>
+                <label class="chip" for="weight-{{ value }}">{{ label }}</label>
+              {% endfor %}
+            </div>
+          </fieldset>
           <div class="setting-actions"><button type="submit" class="btn btn-primary">Save</button></div>
         </form>
       </div>

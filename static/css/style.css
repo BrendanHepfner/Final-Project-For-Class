@@ -202,6 +202,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 .pill-urgent { background: #FFF4E5; color: #8A4B12; }
 .pill-pay { background: #E9F5EE; color: #1E6B41; }
 .pill-match { background: var(--um-blush); color: var(--um-maroon); font-weight: 600; }
+.pill-near { background: #E8F0FB; color: #1F4E8C; }
 
 /* Search with a resume: Benji's score bars and skill chips sit under the tags.
    They are raised above the stretched link so clicking a chip edits skills
@@ -676,3 +677,4 @@ html[data-text-size="larger"] { font-size: 125%; }
 
 .min-w-0 { min-width: 0; overflow-wrap: anywhere; }   /* a long job title wraps beside its icon */
 .remove-confirm { min-width: 15rem; }                 /* Saved Jobs: "Remove this job?" */
+[data-bs-theme="dark"] .pill.pill-near { background: #1D2C42; color: #A9C8F0; }

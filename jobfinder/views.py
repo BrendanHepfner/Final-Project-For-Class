@@ -20,8 +20,10 @@ from django.utils.cache import add_never_cache_headers, patch_cache_control, pat
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import fulltext, geo, matching, scraper
 from accounts.forms import ProfileForm
+from accounts.models import LocationWeight
+
+from . import fulltext, geo, location, matching, scraper
 
 from .forms import DEFAULT_RADIUS, CompanySiteForm, HomeLocationForm, JobSearchForm
 from .models import Application, Company, JobPosting, UserCompanySite
@@ -394,6 +396,22 @@ def _filter_jobs(cleaned):
             "typed": typed, "place": place, "location_note": location_note}
 
 
+def _nearby_first(user, cleaned, place):
+    """How to move nearby postings up (jobfinder/location.py), or None to leave the order.
+
+    That is when the search isn't limited to a distance: the location box is empty (the
+    user's home location is used), or it names a city and the distance is "Any".
+    """
+    if not user.is_authenticated or user.location_weight == LocationWeight.OFF:
+        return None
+    typed = (cleaned.get("location") or "").strip()
+    if not typed:
+        return location.Nearby.for_user(user)
+    if place and place.is_city and cleaned.get("radius") == "any":
+        return location.Nearby(typed, user.location_weight)
+    return None
+
+
 def _count_label(total):
     return f"Show {total:,} job{'' if total == 1 else 's'}"
 
@@ -415,6 +433,9 @@ def search_jobs(request):
       - if keyed job APIs are configured, the keywords are sent to them and the results saved.
     Both happen on background threads, as do Glassdoor lookups: this page shows what the
     database has now, and static/js/live-updates.js adds what arrives (see search_updates).
+
+    With "Any" distance, a logged-in user's nearby postings move up, as much as their
+    location_weight says (_nearby_first).
     """
     resumes, form, cleaned = _read_search(request)
     # The resume to score results against: the one picked in the form, else the primary.
@@ -441,22 +462,32 @@ def search_jobs(request):
     # "Closest first" needs a city to measure from.
     by_distance = sort == "closest" and bool(place and place.is_city)
     order = SORT_ORDERS.get(sort, SORT_ORDERS["newest"])
+    near = None if by_distance else _nearby_first(request.user, cleaned, place)
+    if near:
+        jobs = jobs.annotate(near=near.rank_expression())
     if q:
         # Postings with every keyword in the title come first, then the chosen sort.
         jobs = jobs.annotate(
             title_match=Case(When(in_title, then=1), default=0, output_field=IntegerField())
         )
         order = ("-title_match", *order)
+    if near and near.weight == LocationWeight.HIGH:
+        order = ("-near", *order)  # location is the top priority, before keyword matches
     jobs = jobs.order_by(*order)
 
     # Pairing score of every result against the resume (jobfinder/matching/, same formula as
     # the prototype). Fast (an in-memory index), so every page computes it again.
-    fits, related = {}, []
-    if resume or q or by_distance:
+    fits, related, ranks = {}, [], {}
+    if resume or q or by_distance or (near and near.needs_every_id):
         # Scoring needs every result's id, and so does a keyword search (searching again for
-        # COUNT(*) would run the full-text search twice). Get the ordered ids once, which gives
-        # both the count and the order, then load only this page's postings.
-        ids = _closest_first(jobs, place) if by_distance else list(jobs.values_list("pk", flat=True))
+        # COUNT(*) would run the full-text search twice) and moving nearby postings up by
+        # places. Get the ordered ids once, which gives both the count and the order, then
+        # load only this page's postings.
+        if near:
+            ranks = dict(jobs.values_list("pk", "near"))  # {id: how near}, in order
+            ids = list(ranks)
+        else:
+            ids = _closest_first(jobs, place) if by_distance else list(jobs.values_list("pk", flat=True))
         if q and len(ids) < RELATED_BELOW:
             # Few postings have every word: also list ones about the same kind of work in other
             # words ("teach kids" -> "Elementary School Teacher"). Needs the semantic model.
@@ -467,7 +498,12 @@ def search_jobs(request):
                 ids + related, resume, q or "", entry_level=bool(levels) and levels <= {"intern", "entry"},
             )
             if sort == "match":
-                ids.sort(key=lambda pk: -fits.score(pk))  # stable: ties keep the newest-first order
+                if near:  # a nearby posting counts as a few points better ("low"/"medium")
+                    ids.sort(key=lambda pk: -(fits.score(pk) + near.match_bonus(ranks[pk])))
+                else:
+                    ids.sort(key=lambda pk: -fits.score(pk))  # stable: ties keep the newest-first order
+        if near:
+            ids = near.reorder(ids, ranks, by_match=sort == "match")
     else:
         # Nothing to score: COUNT(*) and one page of ids, both from the "search_listing" index
         # (see JobPosting.Meta), are much faster than reading all ~80k ids.
@@ -492,6 +528,7 @@ def search_jobs(request):
     related_jobs = [found[pk] for pk in related if pk in found]
     for job in [*page_obj, *related_jobs]:
         job.fit = fits.get(job.pk)
+        job.near_label = near.label(near.rank(job.location)) if near else ""
         job.panel_url = reverse("jobfinder:job_panel", args=[job.pk])
         if typed:
             job.panel_url += f"?{urlencode({'location': typed})}"
@@ -516,6 +553,7 @@ def search_jobs(request):
             "refreshing": refreshing,
             "resume": resume,
             "location_note": location_note,
+            "near": near,
             "total": total,
             # The button at the bottom of the filters says how many jobs there are.
             "apply_label": _count_label(total),
@@ -729,7 +767,8 @@ def save_home_location(request):
         return _settings(request, "location", location_form=form)
     request.user.home_location = form.cleaned_data["home_location"]
     request.user.search_radius = form.cleaned_data["search_radius"] or DEFAULT_RADIUS
-    request.user.save(update_fields=["home_location", "search_radius"])
+    request.user.location_weight = form.cleaned_data["location_weight"] or request.user.location_weight
+    request.user.save(update_fields=["home_location", "search_radius", "location_weight"])
     if request.user.home_location:
         messages.success(request, f"Saved. Job searches now start near {request.user.home_location}.")
     else:

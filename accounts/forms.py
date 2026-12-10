@@ -3,12 +3,37 @@ from datetime import date
 from django import forms
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 
+from jobfinder import geo
 from jobfinder.models import JobPosting
 
-from .models import CustomUser
+from .models import CustomUser, LocationWeight
+
+LOCATION_WIDGETS = {
+    "home_location": forms.TextInput(
+        attrs={"placeholder": "e.g. Missoula, MT", "autocomplete": "address-level2"}
+    ),
+}
 
 
-class CustomUserCreationForm(UserCreationForm):
+class LocationFieldsMixin:
+    """home_location and location_weight at signup, both optional: leaving the weight out
+    keeps the default (top priority)."""
+
+    def setup_location_fields(self):
+        self.fields["home_location"].label = "Home location"
+        self.fields["location_weight"].required = False
+
+    def clean_home_location(self):
+        value = " ".join(self.cleaned_data["home_location"].split())  # tidy spaces
+        if value and not geo.find(value):
+            raise forms.ValidationError("We couldn't find that place. Try a city and state, like Missoula, MT.")
+        return value
+
+    def clean_location_weight(self):
+        return self.cleaned_data["location_weight"] or LocationWeight.HIGH
+
+
+class CustomUserCreationForm(LocationFieldsMixin, UserCreationForm):
     class Meta:
         model = CustomUser
         fields = UserCreationForm.Meta.fields + (
@@ -16,9 +41,12 @@ class CustomUserCreationForm(UserCreationForm):
             "last_name",
             "email",
             "date_of_birth",
+            "home_location",
+            "location_weight",
         )
         widgets = {
             "date_of_birth": forms.DateInput(attrs={"type": "date"}),
+            **LOCATION_WIDGETS,
         }
 
     def __init__(self, *args, **kwargs):
@@ -27,6 +55,13 @@ class CustomUserCreationForm(UserCreationForm):
         for name in ("first_name", "last_name", "email", "date_of_birth"):
             self.fields[name].required = True
         self.fields["password1"].help_text = ""  # the page shows the rules as a checklist
+        self.setup_location_fields()
+
+    def save(self, commit=True):
+        # A location given at signup starts with "Any" distance: every job, nearby ones first.
+        if self.instance.home_location:
+            self.instance.search_radius = "any"
+        return super().save(commit)
 
     def clean_date_of_birth(self):
         dob = self.cleaned_data["date_of_birth"]
