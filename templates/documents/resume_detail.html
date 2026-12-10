@@ -19,7 +19,7 @@
             {% csrf_token %}<button class="btn btn-outline-light" type="submit">Use for match scores</button>
           </form>
         {% endif %}
-        <form method="post" action="{% url 'documents:resume_reparse' resume.pk %}" class="m-0"
+        <form method="post" action="{% url 'documents:resume_reparse' resume.pk %}" class="m-0" data-pending-label="Parsing…"
               {% if resume.edited %}onsubmit="return confirm('Parsing again replaces your edits. Continue?')"{% endif %}>
           {% csrf_token %}<button class="btn btn-outline-light" type="submit"><i class="bi bi-arrow-repeat"></i> Parse again</button>
         </form>

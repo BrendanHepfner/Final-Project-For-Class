@@ -23,7 +23,7 @@ from .text import SKILL_LIST, decode_terms, text_length
 
 log = logging.getLogger("jobfinder.matching")
 
-FORMAT = 1  # change this when the saved arrays change, so old files are ignored
+FORMAT = 2  # change this when the saved arrays change, so old files are ignored
 FILE_NAME = "match_index.npz"
 REBUILD_NOW_LIMIT = 2000  # with fewer postings than this, rebuild while the page waits
 
@@ -109,12 +109,15 @@ class MatchIndex:
     starts           postings of terms[t] are docs[starts[t]:starts[t + 1]]
     docs, counts     which posting (a row of `columns`), and how often it has the term
     norms_sq         each posting's squared TF-IDF length, before the resume is added
+    vectors          each posting's semantic vector (a row per posting, semantic.py), or None
+                     when the index was built without the model; vector_model names the model
     """
 
     ARRAYS = ("terms", "starts", "docs", "counts", "norms_sq")
 
-    def __init__(self, database, token, columns, **arrays):
+    def __init__(self, database, token, columns, vectors=None, vector_model=None, **arrays):
         self.database, self.token, self.columns = database, token, columns
+        self.vectors, self.vector_model = vectors, vector_model
         self.__dict__.update(arrays)
 
     # ------------------------------------------------------------ building
@@ -153,8 +156,46 @@ class MatchIndex:
         norms_sq = np.bincount(docs, weights=weights ** 2, minlength=len(lengths)).astype(float)
         del weights
         order = np.argsort(term_of, kind="stable")  # group the entries by term
-        return cls(database, token, columns, terms=terms, starts=starts,
-                   docs=docs[order], counts=counts[order], norms_sq=norms_sq)
+        vectors, vector_model = cls._vectors(columns.ids)
+        return cls(database, token, columns, vectors=vectors, vector_model=vector_model, terms=terms,
+                   starts=starts, docs=docs[order], counts=counts[order], norms_sq=norms_sq)
+
+    @staticmethod
+    def _vectors(ids):
+        """(semantic vector of each posting in `ids`, the model's name), or (None, None) when
+        there's no model. About a second for 80,000 postings."""
+        import numpy as np
+        from django.db.models.functions import Substr
+
+        from ..models import JobPosting
+        from . import semantic
+
+        model = semantic.get_model()
+        if model is None:
+            return None, None
+        vectors = np.zeros((len(ids), semantic.encode(model, ["job"]).shape[1]), dtype=np.float32)
+        batch, texts = [], []
+
+        def add_batch():
+            # Looked up by id: a posting that changed since `ids` was read is skipped (and its
+            # row stays all zeros, "similar to nothing"), so rows never get out of step.
+            at, known = _search(ids, np.array(batch, dtype=np.int64))
+            vectors[at[known]] = semantic.encode(model, texts)[known]
+            batch.clear()
+            texts.clear()
+
+        rows = (JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True, skills__isnull=False,
+                                          match_terms__isnull=False)
+                .order_by("pk").annotate(head=Substr("description", 1, semantic.TEXT_CHARS))
+                .values_list("pk", "title", "head"))
+        for pk, title, head in rows.iterator(chunk_size=2000):
+            batch.append(pk)
+            texts.append(semantic.posting_text(title, head))
+            if len(batch) >= 4000:
+                add_batch()
+        if batch:
+            add_batch()
+        return vectors, semantic.wanted_model()
 
     # ------------------------------------------------------------ the file
 
@@ -162,13 +203,16 @@ class MatchIndex:
         import numpy as np
 
         meta = {"format": FORMAT, "database": self.database, "token": self.token, "skills": SKILL_LIST,
+                "vector_model": self.vector_model,
                 **{n: getattr(self.columns, n).tolist() for n in Columns.TEXT}}
+        # Half precision on disk (half the size); the scores don't change in their shown precision.
+        vectors = {} if self.vectors is None else {"vectors": self.vectors.astype(np.float16)}
         temp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
         try:
             with open(temp, "wb") as f:
                 np.savez(f, meta=np.frombuffer(json.dumps(meta).encode(), dtype=np.uint8),
                          **{n: getattr(self, n) for n in self.ARRAYS},
-                         **{n: getattr(self.columns, n) for n in Columns.ARRAYS})
+                         **{n: getattr(self.columns, n) for n in Columns.ARRAYS}, **vectors)
             os.replace(temp, path)  # all at once, so a reader never sees half a file
         finally:
             temp.unlink(missing_ok=True)
@@ -184,7 +228,11 @@ class MatchIndex:
                 if meta["format"] != FORMAT or meta["skills"] != SKILL_LIST:
                     return None
                 columns = Columns(**{n: data[n] for n in Columns.ARRAYS}, **{n: _objects(meta[n]) for n in Columns.TEXT})
-                return cls(meta["database"], meta["token"], columns, **{n: data[n] for n in cls.ARRAYS})
+                # Single precision in memory: numpy multiplies it ~50x faster than half.
+                vectors = data["vectors"].astype(np.float32) if "vectors" in data.files else None
+                return cls(meta["database"], meta["token"], columns, vectors=vectors,
+                           vector_model=meta.get("vector_model") if vectors is not None else None,
+                           **{n: data[n] for n in cls.ARRAYS})
         except FileNotFoundError:
             return None
         except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile):
@@ -300,6 +348,15 @@ def file_path():
     return Path(connection.settings_dict["NAME"]).resolve().parent / FILE_NAME
 
 
+def lacks_vectors(index):
+    """True when this process has the semantic model but the index has no vectors from it.
+    Rebuilding the index adds them."""
+    from . import semantic
+
+    wanted = semantic.wanted_model()
+    return bool(wanted) and index.vector_model != wanted and semantic.get_model() is not None
+
+
 def _same_database(index, database):
     # Another database's index would give its scores to the wrong postings.
     return index is not None and index.database == database
@@ -310,11 +367,11 @@ def _make_current():
     they are current, else a new one (which is saved). The caller holds _lock."""
     global _index
     state = current_state()
-    if _index is not None and (_index.database, _index.token) == state:
+    if _index is not None and (_index.database, _index.token) == state and not lacks_vectors(_index):
         return _index
     path = file_path()
     saved = MatchIndex.load(path) if path else None
-    if saved is not None and (saved.database, saved.token) == state:
+    if saved is not None and (saved.database, saved.token) == state and not lacks_vectors(saved):
         _index = saved
         return _index
     _index = MatchIndex.build()
@@ -370,7 +427,7 @@ def get_index():
             if not _same_database(_index, database):
                 _make_current()
             index = _index
-    if index.token != token:
+    if index.token != token or lacks_vectors(index):
         if len(index.columns.ids) < REBUILD_NOW_LIMIT:
             return refresh_index()
         _refresh_in_background()

@@ -18,13 +18,18 @@ rem --add-data         the templates and static files (CSS, JS, icons) go inside
 rem --collect-*        pull in the parts PyInstaller can't find on its own: our apps (Django loads
 rem                    them by name), WhiteNoise (a middleware named in settings_exe.py) and the
 rem                    window library. --collect-data brings each app's non-Python files too
-rem                    (for example jobfinder\scraper\companies.json).
+rem                    (for example jobfinder\scraper\companies.json). model2vec (semantic matching)
+rem                    has a compiled part (model2vec_rs), tokenizers, and huggingface_hub for the
+rem                    model download; --collect-all / --copy-metadata bring all of them. The model
+rem                    itself is not bundled: refresh_jobs downloads it next to the program.
 "%PY%" -m PyInstaller launcher.py --name UMJobHelper --noconfirm --clean --noconsole ^
   --icon static\icons\app.ico ^
   --add-data "templates;templates" --add-data "static;static" ^
   --collect-submodules accounts --collect-submodules jobfinder --collect-submodules documents ^
   --collect-submodules django_project --collect-submodules whitenoise --collect-all webview ^
-  --collect-data accounts --collect-data jobfinder --collect-data documents
+  --collect-data accounts --collect-data jobfinder --collect-data documents ^
+  --collect-all model2vec --collect-all model2vec_rs --collect-all tokenizers --copy-metadata model2vec ^
+  --collect-submodules huggingface_hub --copy-metadata huggingface_hub
 if errorlevel 1 (
   echo Build failed.
   exit /b 1
@@ -39,4 +44,4 @@ del /q "dist\UMJobHelper\_internal\db.sqlite3-*" "dist\UMJobHelper\_internal\mat
 echo.
 echo Done: dist\UMJobHelper\UMJobHelper.exe
 echo Before zipping the folder to share it, run the program once ONLY if you want to test it,
-echo then delete db.sqlite3 (and -wal, -shm), match_index.npz, media, secret_key.txt, UMJobHelper.log and webview-data from it.
+echo then delete db.sqlite3 (and -wal, -shm), match_index.npz, models, media, secret_key.txt, UMJobHelper.log and webview-data from it.
