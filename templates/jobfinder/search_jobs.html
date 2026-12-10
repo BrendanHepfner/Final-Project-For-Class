@@ -138,19 +138,19 @@
     {# Filled in by static/js/live-updates.js as background lookups finish. #}
     <div data-updates-url="{{ updates_url }}">
       {% if refreshing %}
-        {# While the job boards download: a loading bar under the search area, then a link to #}
-        {# the new postings (followed automatically when this page had none to show). #}
+        {# While the job boards download: a loading bar under the search area. #}
         <div class="refresh-bar" role="status" data-refreshing>
           <div class="refresh-track" aria-hidden="true"><span></span></div>
           <p>Refreshing Jobs&hellip;</p>
         </div>
-        <div class="alert alert-success py-2" role="status" data-refreshed{% if not page_obj.paginator.count %} data-auto-show{% endif %} hidden>
-          The latest postings are in. <a class="alert-link" href="{{ request.get_full_path }}" data-results-link>Show them</a>
-        </div>
+        {# A page with nothing to show loads the new postings by itself when they arrive. #}
+        {% if not page_obj.paginator.count %}<a href="{{ request.get_full_path }}" data-results-link data-auto-show hidden></a>{% endif %}
       {% endif %}
-      <p class="small text-body-secondary mb-2" role="status" data-searching{% if not searching %} hidden{% endif %}>
-        <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Checking other job sites for more postings&hellip;
-      </p>
+      {# The same bar while other job sites are asked about these keywords. #}
+      <div class="refresh-bar" role="status" data-searching{% if not searching %} hidden{% endif %}>
+        <div class="refresh-track" aria-hidden="true"><span></span></div>
+        <p>Refreshing Jobs&hellip;</p>
+      </div>
       <div class="alert alert-info py-2" role="status" data-added hidden>
         New postings came in from other job sites. <a class="alert-link" href="{{ request.get_full_path }}" data-results-link>Show them</a>
       </div>
@@ -168,10 +168,13 @@
   <h2 class="visually-hidden">{{ total }} posting{{ total|pluralize }} {{ location_note }}</h2>
   {% if resume %}
     <p class="small text-body-secondary mb-2">Match scores for <a href="{{ resume.get_absolute_url }}">{{ resume.name }}</a>.
-      {% if total %}Open "Why … match" on a job to see its scores. Click a skill there to add it to your skills or remove it.{% endif %}</p>
+      {% if total %}Click a job to see its match score. Click a skill there to add it to your skills or remove it.{% endif %}</p>
   {% endif %}
   {% load saved_jobs %}{% saved_jobs_lookup as saved %}
-  <div class="list-group"{% if resume %} data-skill-url="{% url 'documents:resume_skill' resume.pk %}" data-csrf="{{ csrf_token }}" data-skill-reload{% endif %}>
+  {# Full-width results. On wide screens, clicking one opens its details beside the list. #}
+  <div class="split"{% if resume %} data-skill-url="{% url 'documents:resume_skill' resume.pk %}" data-csrf="{{ csrf_token }}" data-skill-reload{% endif %}>
+  <div class="split-list">
+  <div class="list-group">
     {% for job in page_obj %}
       {% include "jobfinder/_result_card.html" %}
     {% empty %}
@@ -194,12 +197,15 @@
     {# Few keyword results: postings about the same kind of work in other words (matching.related). #}
     <h3 class="h6 mt-4 mb-1">Related postings</h3>
     <p class="small text-body-secondary mb-2">These don't use every word you searched for, but they're about the same kind of work.</p>
-    <div class="list-group"{% if resume %} data-skill-url="{% url 'documents:resume_skill' resume.pk %}" data-csrf="{{ csrf_token }}" data-skill-reload{% endif %}>
+    <div class="list-group">
       {% for job in related_jobs %}
         {% include "jobfinder/_result_card.html" %}
       {% endfor %}
     </div>
   {% endif %}
+  </div>
+  <section class="split-panel" id="job-panel" aria-label="Job details"></section>
+  </div>
 
   </div>
 {% endblock %}
@@ -207,6 +213,7 @@
 {% block scripts %}{% load static %}
 <script src="{% asset 'js/search-suggestions.js' %}"></script>
 <script src="{% asset 'js/search-results.js' %}"></script>
+<script src="{% asset 'js/job-panel.js' %}"></script>
 <script src="{% asset 'js/live-updates.js' %}"></script>
 {% if form.has_resume %}<script src="{% asset 'js/skill-chips.js' %}"></script>{% endif %}
 {% if form.has_resume %}<script src="{% asset 'js/match-sort.js' %}"></script>{% endif %}

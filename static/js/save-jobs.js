@@ -28,6 +28,10 @@
       template.innerHTML = data.html.trim(); // made by our own template
       const fresh = [...template.content.children];
       const hadFocus = form.contains(document.activeElement);
+      // The same job can have two bookmarks (its card and the search page's details panel).
+      const twins = [...document.querySelectorAll("form[data-save]")].filter(
+        (other) => other !== form && other.getAttribute("action") === form.getAttribute("action"));
+      twins.forEach((twin) => twin.replaceWith(...fresh.map((el) => el.cloneNode(true))));
       form.replaceWith(...fresh);
       if (hadFocus) {
         const next = fresh.map((el) => (el.matches("a, button") ? el : el.querySelector("a, button"))).find(Boolean);

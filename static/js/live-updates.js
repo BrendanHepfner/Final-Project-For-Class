@@ -45,7 +45,7 @@
     const searching = updates.querySelector("[data-searching]");
     const added = updates.querySelector("[data-added]");
     const refreshing = updates.querySelector("[data-refreshing]");
-    const refreshed = updates.querySelector("[data-refreshed]");
+    const autoShow = updates.querySelector("[data-auto-show]");
     poll(updates.dataset.updatesUrl, async (url) => {
       if (!updates.isConnected) return true; // other results have replaced these
       const data = await getJson(url);
@@ -58,9 +58,8 @@
       added.hidden = !data.added;
       if (refreshing && "refreshing" in data) {
         refreshing.hidden = !data.refreshing;
-        refreshed.hidden = !data.refreshed;
         // An empty page has nothing to lose: show the new postings straight away.
-        if (data.refreshed && refreshed.hasAttribute("data-auto-show")) refreshed.querySelector("a").click();
+        if (data.refreshed && autoShow) autoShow.click();
       }
       return !data.running;
     }, () => {

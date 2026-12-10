@@ -2,7 +2,7 @@ from django import forms
 from django.utils.html import format_html, format_html_join
 
 from . import geo
-from .models import Application, JobPosting
+from .models import JobPosting
 
 # How far from a typed city to look, in miles. "any" = no limit.
 RADIUS_CHOICES = [
@@ -158,13 +158,6 @@ class JobSearchForm(forms.Form):
             options(self.title_options),
             options(self.location_options),
         )
-
-
-class ApplicationForm(forms.ModelForm):
-    class Meta:
-        model = Application
-        fields = ["status", "notes"]
-        widgets = {"notes": forms.Textarea(attrs={"rows": 5})}
 
 
 class HomeLocationForm(forms.Form):

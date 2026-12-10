@@ -51,3 +51,31 @@ class SignUpPageTests(TestCase):
         )
         self.assertRedirects(response, reverse("login"))
         self.assertTrue(get_user_model().objects.filter(username="griz").exists())
+
+
+class PasswordRuleTests(TestCase):
+    def signup(self, password):
+        return self.client.post(reverse("signup"), {
+            "username": "griz", "first_name": "Griz", "last_name": "Bear",
+            "date_of_birth": "2000-01-01", "email": "griz@umontana.edu",
+            "password1": password, "password2": password,
+        })
+
+    def test_weak_passwords_are_refused(self):
+        for password, missing in [
+            ("Ab1!", "at least 8 characters"),
+            ("montana-406", "one capital letter"),
+            ("Montana-State", "one number"),
+            ("Montana406", "one symbol"),
+        ]:
+            self.assertContains(self.signup(password), f"Your password needs: {missing}")
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_strong_password_is_accepted(self):
+        self.assertRedirects(self.signup("Glacier-406"), reverse("login"))
+
+    def test_signup_page_lists_the_rules(self):
+        r = self.client.get(reverse("signup"))
+        for rule in ("At least 8 characters", "One capital letter", "One number", "One symbol"):
+            self.assertContains(r, rule)
+

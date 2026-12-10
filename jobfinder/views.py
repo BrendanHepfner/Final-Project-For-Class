@@ -21,7 +21,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import fulltext, geo, matching, scraper
-from .forms import DEFAULT_RADIUS, ApplicationForm, CompanySiteForm, HomeLocationForm, JobSearchForm
+from .forms import DEFAULT_RADIUS, CompanySiteForm, HomeLocationForm, JobSearchForm
 from .models import Application, Company, JobPosting, UserCompanySite
 
 
@@ -58,7 +58,7 @@ HOME_FEATURES = [
     ("See how you match",
      "Upload your resume and each job shows which of its skills you have and which you're missing."),
     ("Keep track",
-     "Save jobs, mark where each application stands, and add notes for yourself."),
+     "Save jobs and mark where each application stands."),
 ]
 HOME_FAQ_PREVIEW = 3  # how many questions show before "Show all"
 # Homepage FAQ: (question, answer). {hours} and {megabytes} are filled in from settings.
@@ -74,7 +74,7 @@ HOME_FAQ = [
      "{hours} hours ago."),
     ("How does the match score work?",
      "It looks at how well your resume fits the posting, how well the title matches your search, and the pay. "
-     "Open \u201cWhy \u2026 match\u201d under a search result to see each part."),
+     "Click a job in your search results to see each part."),
     ("What kind of resume can I upload?",
      "A PDF, Word (DOCX) or plain text file, up to {megabytes} MB."),
     ("Can I fix skills the app got wrong?",
@@ -82,7 +82,7 @@ HOME_FAQ = [
     ("Who can see my resume?",
      "Only you. It's read on this server to work out your matches and isn't sent anywhere else."),
     ("How do I keep track of my applications?",
-     "Save a job, then open Saved Jobs to set it to Applied, Interview, Offer or Rejected and add notes."),
+     "Save a job, then open Saved Jobs and use Update Status to mark it Applied, Interview, Offer or Rejected."),
     ("What if a company I want isn't listed?",
      "Paste its careers page on My Information. This works for sites run by Greenhouse, Lever, Ashby, "
      "Workday and SmartRecruiters."),
@@ -475,8 +475,9 @@ def search_jobs(request):
     related_jobs = [found[pk] for pk in related if pk in found]
     for job in [*page_obj, *related_jobs]:
         job.fit = fits.get(job.pk)
-        miles = geo.distance(place, job.location) if place else None
-        job.distance_label = geo.distance_label(miles) if miles is not None else ""
+        job.panel_url = reverse("jobfinder:job_panel", args=[job.pk])
+        if typed:
+            job.panel_url += f"?{urlencode({'location': typed})}"
     # What outside sites could add. The browser asks for it (see search_updates). Ratings
     # are cached per company for 30 days, keyword searches for 6 hours.
     updates = {}
@@ -563,18 +564,43 @@ def company_card(request, pk):
     return response
 
 
+def _panel_job(pk, place):
+    """A posting with everything the details panel shows, including how far away it is."""
+    job = get_object_or_404(JobPosting.objects.select_related("employer"), pk=pk)
+    miles = geo.distance(place, job.location) if place else None
+    job.distance_label = geo.distance_label(miles) if miles is not None else ""
+    return job
+
+
+def job_panel(request, pk):
+    """/jobs/<pk>/panel/?location= - the details panel for one search result, as a piece of
+    HTML (static/js/job-panel.js asks for it when a card is clicked)."""
+    typed = request.GET.get("location", "").strip()
+    job = _panel_job(pk, geo.find(typed) if typed else None)
+    response = render(request, "jobfinder/_job_panel.html", {"job": job, "next_url": job.get_absolute_url()})
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 @_page_caching
 def job_detail(request, pk):
-    """/jobs/<pk>/ - one posting, with a Save button."""
+    """/jobs/<pk>/ - one posting, with a Save button.
+
+    Saved Jobs links here with ?from=saved, so the back link returns there.
+    """
     job = get_object_or_404(JobPosting.objects.select_related("employer"), pk=pk)
     looking_up = bool(scraper.ratings_due([job.employer]))
     saved = (
         request.user.is_authenticated
         and Application.objects.filter(user=request.user, job=job).exists()
     )
+    if request.GET.get("from") == "saved":
+        back = {"label": "Back to saved jobs", "url": reverse("jobfinder:tracker")}
+    else:
+        back = {"label": "Back to search", "url": reverse("jobfinder:search_jobs")}
     return render(request, "jobfinder/job_detail.html", {
         "job": job, "saved": saved, "comparison": _compare_to_resume(request.user, job),
-        "looking_up": looking_up,
+        "looking_up": looking_up, "back": back,
     })
 
 
@@ -729,23 +755,22 @@ def remove_company_site(request, pk):
 def tracker(request):
     """/tracker/ - the logged-in student's saved jobs."""
     applications = request.user.applications.select_related("job")
-    return render(request, "jobfinder/tracker.html", {"applications": applications})
+    return render(request, "jobfinder/tracker.html", {
+        "applications": applications, "statuses": Application.Status.choices,
+    })
 
 
 @login_required
-def application_edit(request, pk):
-    """/tracker/<pk>/edit/ - change status or notes."""
+@require_POST
+def application_status(request, pk):
+    """POST /tracker/<pk>/status/ - the "Update Status" menu on Saved Jobs."""
     application = get_object_or_404(Application, pk=pk, user=request.user)
-    form = ApplicationForm(request.POST or None, instance=application)
-    if request.method == "POST" and form.is_valid():
-        form.save()
-        messages.success(request, "Application updated.")
-        return redirect("jobfinder:tracker")
-    return render(
-        request,
-        "jobfinder/application_form.html",
-        {"form": form, "application": application},
-    )
+    status = request.POST.get("status", "")
+    if status in Application.Status.values:
+        application.status = status
+        application.save(update_fields=["status"])
+        messages.success(request, f"{application.job.title} marked as {application.get_status_display()}.")
+    return redirect("jobfinder:tracker")
 
 
 @login_required

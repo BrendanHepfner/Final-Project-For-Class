@@ -24,6 +24,7 @@ class CustomUserCreationForm(UserCreationForm):
         # These are optional on the model, but required at signup.
         for name in ("first_name", "last_name", "email", "date_of_birth"):
             self.fields[name].required = True
+        self.fields["password1"].help_text = ""  # the page shows the rules as a checklist
 
     def clean_date_of_birth(self):
         dob = self.cleaned_data["date_of_birth"]

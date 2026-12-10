@@ -1,0 +1,14 @@
+{# How well one job fits the resume, shown in the search page's details panel. Takes: fit. #}
+<div class="panel-fit">
+  <strong class="match-score-pill" title="Match score: {{ fit.score }} / 100">{{ fit.score|floatformat:0 }}% match with your resume</strong>
+  <div class="match-bars small text-body-secondary mt-2">
+    <span title="How well the posting's text and skills match your resume">Resume fit {{ fit.resume_score|floatformat:0 }}<span class="match-bar"><span style="width: {{ fit.resume_score }}%"></span></span></span>
+    <span title="How well the title matches your search">Keywords {% if fit.keyword_score is None %}&ndash;{% else %}{{ fit.keyword_score|floatformat:0 }}{% endif %}<span class="match-bar"><span style="width: {{ fit.keyword_score|default:0 }}%"></span></span></span>
+    <span title="Pay compared with the other results">Salary {{ fit.salary_score|floatformat:0 }}<span class="match-bar"><span style="width: {{ fit.salary_score }}%"></span></span></span>
+  </div>
+  <div class="mt-2">
+    {% for s in fit.skills_matched|slice:":8" %}{% include "jobfinder/_skill_chip.html" with have=True %}{% endfor %}
+    {% for s in fit.skills_missing|slice:":6" %}{% include "jobfinder/_skill_chip.html" with have=False %}{% endfor %}
+    {% for f in fit.flags %}<span class="badge rounded-pill {% if f|slice:':9' == 'clearance' %}text-bg-danger{% else %}text-bg-warning-subtle text-warning-emphasis border border-warning-subtle{% endif %} me-1">{{ f }}</span>{% endfor %}
+  </div>
+</div>
