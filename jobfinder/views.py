@@ -299,22 +299,15 @@ def _closest_first(jobs, place):
 
 
 PAGE_SIZE = 25
+# "Show more jobs" adds PAGE_SIZE at a time (?show=2 is the first two pages' worth), up to this.
+MAX_SHOW = 40
 # A keyword search with fewer results than this also lists up to RELATED_LIMIT related postings.
 RELATED_BELOW = 10
 RELATED_LIMIT = 10
 
 
-@_page_caching
-def search_jobs(request):
-    """/search/ - list active postings, filtered by keyword, location, type, date and deadline.
-
-    Postings come from the database. Before querying it, this view makes sure the
-    data is fresh (see jobfinder/scraper/ and JOB_DATA.md):
-      - if company boards are older than BOARD_CACHE_HOURS, a background refresh starts;
-      - if keyed job APIs are configured, the keywords are sent to them and the results saved.
-    Both happen on background threads, as do Glassdoor lookups: this page shows what the
-    database has now, and static/js/live-updates.js adds what arrives (see search_updates).
-    """
+def _read_search(request):
+    """The search in the address: (the user's resumes, the form, its cleaned values)."""
     resumes = list(request.user.resumes.all()) if request.user.is_authenticated else []
     # With a home location saved, a search that doesn't mention a location starts there.
     data = request.GET
@@ -324,20 +317,19 @@ def search_jobs(request):
         data["location"] = home_location
         data.setdefault("radius", request.user.search_radius or DEFAULT_RADIUS)
     form = JobSearchForm(data or None, resumes=resumes)
-    cleaned = form.cleaned_data if form.is_valid() else {}
-    # The resume to score results against: the one picked in the form, else the primary.
-    # "None" turns matching off, so the page looks as it does without a resume.
-    if cleaned.get("resume") == JobSearchForm.NO_RESUME:
-        resume = None
-    else:
-        resume = next((r for r in resumes if str(r.pk) == str(cleaned.get("resume"))),
-                      resumes[0] if resumes else None)
+    return resumes, form, form.cleaned_data if form.is_valid() else {}
 
-    refreshing = scraper.refresh_in_background_if_stale()
-    # API keys from the server's environment (see JOB_DATA.md).
-    keys = scraper.resolve_keys()
-    q = cleaned.get("q")
 
+def _filter_jobs(cleaned):
+    """The postings matching the keywords, location and filters (not yet sorted).
+
+    Returns a dict:
+        jobs           the matching postings
+        filtered       the same without the keywords (related postings come from these)
+        in_title       filter for "every keyword is in the title" (None without keywords)
+        typed, place   the location text, and the city or state it means
+        location_note  e.g. "within 50 miles of Missoula, MT"
+    """
     # Repeats of the same job (same title, company, and location/salary where listed)
     # point at one canonical posting via duplicate_of; only canonical ones are shown.
     active = JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True)
@@ -375,11 +367,55 @@ def search_jobs(request):
         jobs = jobs.filter(expires_at__isnull=True)
     elif closing:
         jobs = jobs.filter(expires_at__lte=today + timedelta(days=int(closing)))
-    filtered = jobs  # every filter but the keywords: related postings come from these
-    if q:
+    filtered = jobs  # every filter but the keywords
+    in_title = None
+    if cleaned.get("q"):
         # Every word must appear somewhere, so "robotics intern" finds "Robotics Software Intern".
-        anywhere, in_title = fulltext.keyword_filters(q)
+        anywhere, in_title = fulltext.keyword_filters(cleaned["q"])
         jobs = jobs.filter(anywhere)
+    return {"jobs": jobs, "filtered": filtered, "in_title": in_title,
+            "typed": typed, "place": place, "location_note": location_note}
+
+
+def _count_label(total):
+    return f"Show {total:,} job{'' if total == 1 else 's'}"
+
+
+def search_count(request):
+    """/search/count/?q=&location=... - the number for the button under Filters, as JSON,
+    while the search is still being typed (static/js/search-results.js)."""
+    _, _, cleaned = _read_search(request)
+    return JsonResponse({"label": _count_label(_filter_jobs(cleaned)["jobs"].count())})
+
+
+@_page_caching
+def search_jobs(request):
+    """/search/ - list active postings, filtered by keyword, location, type, date and deadline.
+
+    Postings come from the database. Before querying it, this view makes sure the
+    data is fresh (see jobfinder/scraper/ and JOB_DATA.md):
+      - if company boards are older than BOARD_CACHE_HOURS, a background refresh starts;
+      - if keyed job APIs are configured, the keywords are sent to them and the results saved.
+    Both happen on background threads, as do Glassdoor lookups: this page shows what the
+    database has now, and static/js/live-updates.js adds what arrives (see search_updates).
+    """
+    resumes, form, cleaned = _read_search(request)
+    # The resume to score results against: the one picked in the form, else the primary.
+    # "None" turns matching off, so the page looks as it does without a resume.
+    if cleaned.get("resume") == JobSearchForm.NO_RESUME:
+        resume = None
+    else:
+        resume = next((r for r in resumes if str(r.pk) == str(cleaned.get("resume"))),
+                      resumes[0] if resumes else None)
+
+    refreshing = scraper.refresh_in_background_if_stale()
+    # API keys from the server's environment (see JOB_DATA.md).
+    keys = scraper.resolve_keys()
+    q = cleaned.get("q")
+
+    found_jobs = _filter_jobs(cleaned)
+    jobs, filtered, in_title = found_jobs["jobs"], found_jobs["filtered"], found_jobs["in_title"]
+    typed, place, location_note = found_jobs["typed"], found_jobs["place"], found_jobs["location_note"]
 
     default_sort = "match" if resume else "newest"
     sort = cleaned.get("sort") or default_sort
@@ -419,7 +455,21 @@ def search_jobs(request):
         # Nothing to score: COUNT(*) and one page of ids, both from the "search_listing" index
         # (see JobPosting.Meta), are much faster than reading all ~80k ids.
         ids = jobs.values_list("pk", flat=True)
-    page_obj = Paginator(ids, PAGE_SIZE).get_page(request.GET.get("page"))
+    show = request.GET.get("show", "")
+    show = min(int(show), MAX_SHOW) if show.isascii() and show.isdigit() and 0 < len(show) < 5 else 0
+    if show:
+        page_obj = Paginator(ids, PAGE_SIZE * show).get_page(1)
+    else:
+        page_obj = Paginator(ids, PAGE_SIZE).get_page(request.GET.get("page"))
+    total = page_obj.paginator.count
+    # The "Show more jobs" button: the same search with one more page's worth on screen.
+    shown = show or page_obj.number
+    show_more_url = ""
+    if page_obj.has_next() and shown < MAX_SHOW:
+        more = request.GET.copy()
+        more.pop("page", None)
+        more["show"] = shown + 1
+        show_more_url = f"?{more.urlencode()}"
     found = _cards().in_bulk(list(page_obj.object_list) + related)
     page_obj.object_list = [found[pk] for pk in page_obj.object_list if pk in found]
     related_jobs = [found[pk] for pk in related if pk in found]
@@ -448,6 +498,11 @@ def search_jobs(request):
             "refreshing": refreshing,
             "resume": resume,
             "location_note": location_note,
+            "total": total,
+            # The button at the bottom of the filters says how many jobs there are.
+            "apply_label": _count_label(total),
+            "showing_label": f"Showing {len(page_obj):,} of {total:,}",
+            "show_more_url": show_more_url,
             "searching": "q" in updates,
             # Where live-updates.js asks for what is still being fetched ("" = nothing is).
             "updates_url": updates and f"{reverse('jobfinder:search_updates')}?{urlencode(updates, doseq=True)}",

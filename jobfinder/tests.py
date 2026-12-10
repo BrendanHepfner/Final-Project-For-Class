@@ -230,21 +230,16 @@ class SearchViewTests(TestCase):
         save_jobs([job(n) for n in range(10, 40)])
         r = self.client.get(reverse("jobfinder:search_jobs"), {"page": 2})
         self.assertEqual(r.context["page_obj"].number, 2)
-        self.assertContains(r, 'value="2" min="1" max="2"')  # the page box
-        self.assertContains(r, "of 2</span>")
+        self.assertContains(r, "Back to the first jobs")
 
-    def test_page_jump_keeps_the_search(self):
-        """The page box submits the current search and filters along with the typed page."""
+    def test_show_more_keeps_the_search(self):
+        """The Show more button carries the current search and filters with it."""
         save_jobs([job(n) for n in range(10, 70)])
         r = self.client.get(
             reverse("jobfinder:search_jobs"),
-            {"job_type": ["full_time", "part_time"], "sort": "title", "page": 2},
+            {"job_type": ["full_time", "part_time"], "sort": "title"},
         )
-        self.assertContains(r, '<input type="hidden" name="job_type" value="full_time">', html=True)
-        self.assertContains(r, '<input type="hidden" name="job_type" value="part_time">', html=True)
-        self.assertContains(r, '<input type="hidden" name="sort" value="title">', html=True)
-        # The old page number isn't sent twice; only the typed one is.
-        self.assertNotContains(r, '<input type="hidden" name="page" value="2">', html=True)
+        self.assertContains(r, 'href="?job_type=full_time&amp;job_type=part_time&amp;sort=title&amp;show=2"')
 
     def test_typed_page_out_of_range(self):
         """A typed page past the end shows the last page; nonsense shows the first."""
@@ -1036,4 +1031,42 @@ class LocationSearchTests(TestCase):
         self.assertEqual((user.home_location, user.search_radius), ("Missoula, MT", "10"))
         self.assertCountEqual(self.titles(), ["Near Job", "Town Job"])
         self.assertEqual(len(self.titles(location="")), 6)  # clearing the box searches everywhere
+
+
+class ShowMoreTests(TestCase):
+    def setUp(self):
+        JobPosting.objects.bulk_create(
+            JobPosting(title=f"Job {n:02}", company="Co", apply_url="https://example.com") for n in range(60))
+        patcher = mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_show_more_adds_jobs_and_count_is_on_the_filter_button(self):
+        url = reverse("jobfinder:search_jobs")
+        r = self.client.get(url)
+        self.assertEqual(len(r.context["page_obj"]), 25)
+        self.assertContains(r, ">Show 60 jobs</button>")
+        self.assertContains(r, 'href="?show=2"')
+
+        r = self.client.get(url, {"show": "2", "sort": "title"})
+        self.assertEqual([j.title for j in r.context["page_obj"]], [f"Job {n:02}" for n in range(50)])
+        self.assertContains(r, 'href="?show=3&amp;sort=title"')
+
+        r = self.client.get(url, {"show": "3"})
+        self.assertEqual(len(r.context["page_obj"]), 60)
+        self.assertNotContains(r, "Show more jobs")  # nothing left
+
+    def test_showing_line_and_live_count(self):
+        url = reverse("jobfinder:search_jobs")
+        self.assertContains(self.client.get(url), "Showing 25 of 60")
+        self.assertContains(self.client.get(url, {"show": "3"}), "Showing 60 of 60")
+        count = reverse("jobfinder:search_count")
+        self.assertEqual(self.client.get(count).json(), {"label": "Show 60 jobs"})
+        self.assertEqual(self.client.get(count, {"q": "07"}).json(), {"label": "Show 1 job"})
+        self.assertEqual(self.client.get(count, {"location": "Missoula, MT"}).json(), {"label": "Show 0 jobs"})
+        self.assertEqual(self.client.get(count, {"job_type": "internship"}).json(), {"label": "Show 0 jobs"})
+
+    def test_bad_show_value_is_ignored(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"show": "lots"})
+        self.assertEqual(len(r.context["page_obj"]), 25)
 
