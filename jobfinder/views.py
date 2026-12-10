@@ -255,21 +255,25 @@ def search_jobs(request):
         order = ("-title_match", *order)
     jobs = jobs.order_by(*order)
 
-    # Get the ordered ids once (gives both the count and the order), then load only this
-    # page's postings, instead of searching again for COUNT(*) and for the page. With no
-    # keywords this only reads the "search_listing" index (see JobPosting.Meta).
-    ids = list(jobs.values_list("pk", flat=True))
-
     # Pairing score of every result against the resume (jobfinder/matching/, same formula as
     # the prototype). Fast (an in-memory index), so every page computes it again.
     fits = {}
-    if resume and ids:
-        levels = set(cleaned.get("level") or [])
-        fits = matching.score_results(
-            ids, resume, q or "", entry_level=bool(levels) and levels <= {"intern", "entry"},
-        )
-        if sort == "match":
-            ids.sort(key=lambda pk: -fits.score(pk))  # stable: ties keep the newest-first order
+    if resume or q:
+        # Scoring needs every result's id, and so does a keyword search (searching again for
+        # COUNT(*) would run the full-text search twice). Get the ordered ids once, which gives
+        # both the count and the order, then load only this page's postings.
+        ids = list(jobs.values_list("pk", flat=True))
+        if resume and ids:
+            levels = set(cleaned.get("level") or [])
+            fits = matching.score_results(
+                ids, resume, q or "", entry_level=bool(levels) and levels <= {"intern", "entry"},
+            )
+            if sort == "match":
+                ids.sort(key=lambda pk: -fits.score(pk))  # stable: ties keep the newest-first order
+    else:
+        # Nothing to score: COUNT(*) and one page of ids, both from the "search_listing" index
+        # (see JobPosting.Meta), are much faster than reading all ~80k ids.
+        ids = jobs.values_list("pk", flat=True)
     page_obj = Paginator(ids, PAGE_SIZE).get_page(request.GET.get("page"))
     found = _cards().in_bulk(list(page_obj.object_list))
     page_obj.object_list = [found[pk] for pk in page_obj.object_list if pk in found]

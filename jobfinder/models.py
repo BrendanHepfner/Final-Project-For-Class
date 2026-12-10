@@ -277,6 +277,10 @@ class JobPosting(models.Model):
                 fields=["is_active", "duplicate_of", "-date_posted", "title", "expires_at", "job_type", "work_arrangement",
                         "experience_level", "location", "company", "salary_max", "salary_min", "employer"],
             ),
+            # Postings still waiting for match features. Every search asks whether there are any
+            # (scraper.refresh_in_background_if_stale); without this it reads every row, since
+            # `skills` is stored after the long description.
+            models.Index(name="needs_match_features", fields=["is_active"], condition=models.Q(skills__isnull=True)),
         ]
 
     def __str__(self):
