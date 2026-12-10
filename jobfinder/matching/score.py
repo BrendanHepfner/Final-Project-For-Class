@@ -5,7 +5,8 @@ Same formula as the prototype (app/search.py, _score and run_search), 0-100:
     score = 0.6 * resume_score + 0.3 * keyword_score + 0.1 * salary_score
             (+8 for intern/entry postings, -5 for "level unclear", when searching entry-level only)
 
-    resume_score  = 60 * cosine / best cosine in the results   (TF-IDF, resume vs. posting text)
+    resume_score  = 60 * similarity / best similarity in the results   (resume vs. posting text:
+                                         semantic vectors, or the prototype's TF-IDF without them)
                   + 40 * share of the posting's skills the resume has
                   - up to 25 when the posting wants more years than the resume shows (+1 grace)
                   capped at 45 when the posting has (almost) no description
@@ -13,6 +14,10 @@ Same formula as the prototype (app/search.py, _score and run_search), 0-100:
     salary_score  = pay percentile among results that list pay (35 if not listed)
 
 The weights are settings (JOB_FETCH, see conf.py).
+
+With semantic matching (semantic.py) the similarity is how much closer in meaning the posting
+is to the resume than a typical posting is. Without it (JOB_FETCH["SEMANTIC_MATCHING"] = False,
+or before refresh_jobs has downloaded the model) it is the prototype's TF-IDF cosine.
 
 Unlike the prototype, the whole result set is scored at once with numpy, from the match
 index (index.py). Word rarity (the IDF in TF-IDF) is measured over every open posting, not

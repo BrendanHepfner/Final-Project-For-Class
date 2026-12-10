@@ -184,6 +184,9 @@ def search_suggestions(request):
 
 
 PAGE_SIZE = 25
+# A keyword search with fewer results than this also lists up to RELATED_LIMIT related postings.
+RELATED_BELOW = 10
+RELATED_LIMIT = 10
 
 
 @_page_caching
@@ -219,10 +222,6 @@ def search_jobs(request):
     jobs = active
     today = timezone.localdate()
 
-    if q:
-        # Every word must appear somewhere, so "robotics intern" finds "Robotics Software Intern".
-        anywhere, in_title = fulltext.keyword_filters(q)
-        jobs = jobs.filter(anywhere)
     if cleaned.get("location"):
         jobs = jobs.filter(location__icontains=cleaned["location"])
     if cleaned.get("arrangement"):
@@ -241,6 +240,11 @@ def search_jobs(request):
         jobs = jobs.filter(expires_at__isnull=True)
     elif closing:
         jobs = jobs.filter(expires_at__lte=today + timedelta(days=int(closing)))
+    filtered = jobs  # every filter but the keywords: related postings come from these
+    if q:
+        # Every word must appear somewhere, so "robotics intern" finds "Robotics Software Intern".
+        anywhere, in_title = fulltext.keyword_filters(q)
+        jobs = jobs.filter(anywhere)
 
     default_sort = "match" if resume else "newest"
     sort = cleaned.get("sort") or default_sort
@@ -257,16 +261,20 @@ def search_jobs(request):
 
     # Pairing score of every result against the resume (jobfinder/matching/, same formula as
     # the prototype). Fast (an in-memory index), so every page computes it again.
-    fits = {}
+    fits, related = {}, []
     if resume or q:
         # Scoring needs every result's id, and so does a keyword search (searching again for
         # COUNT(*) would run the full-text search twice). Get the ordered ids once, which gives
         # both the count and the order, then load only this page's postings.
         ids = list(jobs.values_list("pk", flat=True))
-        if resume and ids:
+        if q and len(ids) < RELATED_BELOW:
+            # Few postings have every word: also list ones about the same kind of work in other
+            # words ("teach kids" -> "Elementary School Teacher"). Needs the semantic model.
+            related = matching.related(q, filtered, exclude=ids, limit=RELATED_LIMIT)
+        if resume and (ids or related):
             levels = set(cleaned.get("level") or [])
             fits = matching.score_results(
-                ids, resume, q or "", entry_level=bool(levels) and levels <= {"intern", "entry"},
+                ids + related, resume, q or "", entry_level=bool(levels) and levels <= {"intern", "entry"},
             )
             if sort == "match":
                 ids.sort(key=lambda pk: -fits.score(pk))  # stable: ties keep the newest-first order
@@ -275,16 +283,17 @@ def search_jobs(request):
         # (see JobPosting.Meta), are much faster than reading all ~80k ids.
         ids = jobs.values_list("pk", flat=True)
     page_obj = Paginator(ids, PAGE_SIZE).get_page(request.GET.get("page"))
-    found = _cards().in_bulk(list(page_obj.object_list))
+    found = _cards().in_bulk(list(page_obj.object_list) + related)
     page_obj.object_list = [found[pk] for pk in page_obj.object_list if pk in found]
-    for job in page_obj:
+    related_jobs = [found[pk] for pk in related if pk in found]
+    for job in [*page_obj, *related_jobs]:
         job.fit = fits.get(job.pk)
     # What outside sites could add. The browser asks for it (see search_updates). Ratings
     # are cached per company for 30 days, keyword searches for 6 hours.
     updates = {}
     if q and scraper.keyword_search_due(q, cleaned.get("location", ""), keys=keys):
         updates.update(q=q, location=cleaned.get("location", ""))
-    rating_ids = scraper.ratings_due([job.employer for job in page_obj], keys)
+    rating_ids = scraper.ratings_due([job.employer for job in [*page_obj, *related_jobs]], keys)
     if rating_ids:
         updates["company"] = rating_ids
     if refreshing:  # the page offers the new postings when the refresh is done
@@ -296,6 +305,7 @@ def search_jobs(request):
         {
             "form": form,
             "page_obj": page_obj,
+            "related_jobs": related_jobs,
             "refreshing": refreshing,
             "resume": resume,
             "searching": "q" in updates,

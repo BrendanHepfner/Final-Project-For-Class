@@ -9,7 +9,8 @@ from django.db import close_old_connections, connection
 
 log = logging.getLogger("jobfinder")
 
-TEMPLATES = ("jobfinder/home.html", "jobfinder/search_jobs.html", "jobfinder/job_detail.html")
+TEMPLATES = ("jobfinder/home.html", "jobfinder/search_jobs.html", "jobfinder/_result_card.html",
+             "jobfinder/job_detail.html")
 
 
 def warm():
@@ -22,6 +23,7 @@ def warm():
 
         for name in TEMPLATES:
             get_template(name)
+        matching.semantic.get_model()  # half a second; before the index, which checks for it
         matching.get_index()
         for field in views.SUGGESTION_MIN_CHARS:
             views._all_suggestions(field)

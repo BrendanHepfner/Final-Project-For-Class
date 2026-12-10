@@ -21,10 +21,13 @@ JobPosting.objects.filter(is_active=True, duplicate_of__isnull=True, title__icon
 pull these changes:
 
 ```bash
-pip install -r requirements.txt     # requests, pdfplumber, python-docx, numpy
+pip install -r requirements.txt     # requests, pdfplumber, python-docx, numpy, model2vec
 python manage.py migrate            # new tables/columns (jobfinder 0004-0008, documents 0001)
-python manage.py refresh_jobs       # downloads ~33,000 postings, marks duplicates, indexes them for resume matching
+python manage.py refresh_jobs       # downloads ~85,000 postings, marks duplicates, indexes them for resume matching
 ```
+
+The first `refresh_jobs` also downloads the semantic matching model (30 MB, into `models/`,
+git-ignored). See §7, "Semantic matching".
 
 The first `refresh_jobs` takes about 5–6 minutes (88 company boards + four GitHub lists, then
 about 3 minutes indexing every posting for resume matching). Later runs skip anything that
@@ -498,6 +501,8 @@ The fetcher never touches rows without an `external_id`.
 | `RATINGS_PER_SEARCH` | `25` | Most companies looked up on Glassdoor per results page |
 | `GLASSDOOR_API_URL` / `GLASSDOOR_RAPIDAPI_KEY` | blank | Glassdoor, self-hosted or via RapidAPI |
 | `WEIGHT_RESUME` / `WEIGHT_KEYWORD` / `WEIGHT_SALARY` | `0.6` / `0.3` / `0.1` | Match score weights (§7) |
+| `SEMANTIC_MATCHING` | `True` | Meaning-based matching with vectors (§7). `False` = the prototype's TF-IDF scores, and no related postings |
+| `SEMANTIC_MODEL` | `"minishlab/potion-base-8M"` | The model2vec model `refresh_jobs` downloads |
 
 Defaults live in `jobfinder/scraper/conf.py`.
 
@@ -535,7 +540,7 @@ school, skills...) and points `user.resume` / `user.resume_text` at the primary 
 score = 0.6 × resume fit + 0.3 × keywords + 0.1 × salary
         (+8 for intern/entry postings, −5 for "level unclear", when the level filter is intern/entry only)
 
-resume fit = 60 × TF-IDF similarity (resume vs. posting text) ÷ the best similarity in the results
+resume fit = 60 × similarity (resume vs. posting text) ÷ the best similarity in the results
            + 40 × share of the posting's skills the resume has (PyTorch implies machine learning, ...)
            − up to 25 when the posting wants more years than the resume shows (+1 year grace)
            capped at 45 when the posting has (almost) no description
@@ -543,16 +548,46 @@ keywords   = 100 × how well the title matches the search box (no search text: w
 salary     = pay percentile among the results that list pay (35 if not listed)
 ```
 
-The similarity is relative to the other results, like the prototype, so the same posting can
+The similarity is semantic (next section) when the model is there, else the prototype's TF-IDF.
+It is relative to the other results, like the prototype, so the same posting can
 score differently in different searches. Word rarity (the IDF) is measured over every open
 posting. The prototype measured it over the results only, so in a filtered search scores can
 differ from it, usually by a point or two. `documents/tests.py` checks the numbers
 against a copy of the prototype's code.
 
+### Semantic matching (`jobfinder/matching/semantic.py`)
+
+TF-IDF only counts shared words, so a nursing resume that mentions Epic (the charting software)
+matched "Senior Language Programmer @ Epic Games". Semantic matching turns each posting and resume
+into a vector of 256 numbers with a small model ([model2vec](https://github.com/MinishLab/model2vec)'s
+`potion-base-8M`, 30 MB, numpy only, no PyTorch): texts about the same kind of work get similar
+vectors even with different words. Turning all ~80k postings into vectors takes under a second.
+
+- **Resume fit:** the TF-IDF part of the score is replaced by how much closer in meaning the posting
+  is to the resume than the 90th-percentile posting (`TYPICAL_PERCENTILE`): only postings among the
+  closest 10% get these points. Skills, years, salary and keywords are scored as before.
+- **Related postings:** a keyword search with fewer than 10 results (`views.RELATED_BELOW`) also lists
+  up to 10 postings close in meaning to the search ("teach kids" → "Elementary School Teacher"),
+  under "Related postings". They pass the same filters. Cutoff: similarity ≥ 0.5
+  (`matching.RELATED_MIN_SIMILARITY`; real searches score 0.55–0.75, gibberish under 0.45).
+- **Where it lives:** `refresh_jobs` downloads the model to `models/` next to the database. The match
+  index stores a vector per posting (in `match_index.npz`). Pages never download anything.
+- **Fallback:** with model2vec not installed, the model not downloaded yet, or
+  `JOB_FETCH["SEMANTIC_MATCHING"] = False`, everything works as before (TF-IDF, no related postings).
+- **Tests** never load the real model (their database is in memory). `documents/tests.py` uses a
+  `FakeModel` to test the semantic path; the prototype comparisons run without it.
+
+```python
+from jobfinder import matching
+matching.related("teach kids", JobPosting.objects.filter(is_active=True))   # ids, closest first
+matching.semantic.get_model()     # the model, or None when it's off/unavailable
+```
+
 ### The match index (`jobfinder/matching/index.py`)
 
 Scoring reads an in-memory index of every open posting instead of the database. It is saved as
-`match_index.npz` next to the database (git-ignored, safe to delete: it is rebuilt). Refreshes
+`match_index.npz` next to the database (git-ignored, safe to delete: it is rebuilt), with the
+semantic vectors when the model is there. Refreshes
 and admin edits mark it out of date (`MatchIndexState`); then a background thread rebuilds it
 while searches use the old one. If you change postings with `.update()` or `bulk_update()`,
 call `matching.index.mark_changed()` afterward.

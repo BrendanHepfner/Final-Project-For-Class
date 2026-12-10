@@ -45,6 +45,11 @@ DEFAULTS = {
     "WEIGHT_RESUME": 0.6,
     "WEIGHT_KEYWORD": 0.3,
     "WEIGHT_SALARY": 0.1,
+    # Meaning-based matching with embedding vectors (matching/semantic.py): better resume fit
+    # scores, and related postings when a keyword search finds few. False = the TF-IDF scores
+    # from the prototype, as before. The model is downloaded by refresh_jobs.
+    "SEMANTIC_MATCHING": True,
+    "SEMANTIC_MODEL": "minishlab/potion-base-8M",
 }
 
 KEY_NAMES = (
