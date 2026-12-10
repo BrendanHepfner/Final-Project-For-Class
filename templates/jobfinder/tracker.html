@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load job_icon %}
 
 {% block title %}Saved Jobs | UM Job Helper{% endblock %}
 
@@ -13,13 +14,13 @@
 
 {% block content %}
   {% if applications %}
-    {# Same card as the home page, with View / Edit / Remove on the right. #}
+    {# Same card as the home page, with View / Update Status / Remove on the right. #}
     <div class="job-list">
       {% for app in applications %}
         <div class="job-card reveal">
-          <span class="job-initial" aria-hidden="true">{{ app.job.company|first|upper }}</span>
+          {% job_icon app.job %}
           <div class="job-body">
-            <a class="job-title stretched-link" href="{{ app.job.get_absolute_url }}">{{ app.job.title }}</a>
+            <a class="job-title stretched-link" href="{{ app.job.get_absolute_url }}?from=saved">{{ app.job.title }}</a>
             <span class="d-block small">{{ app.job.company }}</span>
             {% if app.job.location %}<span class="d-block small text-body-secondary">{{ app.job.location }}</span>{% endif %}
             <span class="job-tags">
@@ -33,12 +34,27 @@
               {% endif %}
               <span class="pill">Saved {{ app.date_added|date:"M j, Y" }}</span>
             </span>
-            {% if app.notes %}<p class="small text-body-secondary mt-2 mb-0">{{ app.notes|truncatewords:20 }}</p>{% endif %}
           </div>
           <div class="job-actions">
-            <a class="btn btn-sm btn-outline-primary" href="{{ app.job.get_absolute_url }}">View</a>
-            <a class="btn btn-sm btn-outline-primary" href="{% url 'jobfinder:application_edit' app.pk %}">Edit</a>
-            <a class="btn btn-sm btn-outline-danger" href="{% url 'jobfinder:application_delete' app.pk %}">Remove</a>
+            <a class="btn btn-sm btn-outline-primary" href="{{ app.job.get_absolute_url }}?from=saved">View</a>
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Update Status</button>
+              {# Picking a status saves it right away. #}
+              <form class="dropdown-menu" method="post" action="{% url 'jobfinder:application_status' app.pk %}">
+                {% csrf_token %}
+                {% for value, label in statuses %}
+                  <button type="submit" name="status" value="{{ value }}" class="dropdown-item{% if value == app.status %} active{% endif %}"{% if value == app.status %} aria-current="true"{% endif %}>{{ label }}</button>
+                {% endfor %}
+              </form>
+            </div>
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="dropdown" aria-expanded="false">Remove</button>
+              <form class="dropdown-menu dropdown-menu-end p-3 remove-confirm" method="post" action="{% url 'jobfinder:application_delete' app.pk %}">
+                {% csrf_token %}
+                <p class="small mb-2">Remove this job from your list?</p>
+                <button type="submit" class="btn btn-sm btn-danger w-100">Yes, remove</button>
+              </form>
+            </div>
           </div>
         </div>
       {% endfor %}

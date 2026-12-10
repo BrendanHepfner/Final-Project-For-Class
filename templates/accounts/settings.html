@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% load assets %}
+
+{% block title %}Settings | UM Job Helper{% endblock %}
+
+{% block hero %}
+  <section class="page-banner text-center">
+    <div class="container"><h1 class="h2 mb-0">Settings</h1></div>
+  </section>
+{% endblock %}
+
+{% comment %}
+  One row per setting. Each row is a plain <details>, so it opens without any script;
+  `open` (from accounts/views.py settings_page) says which one starts open.
+{% endcomment %}
+{% block content %}
+<div class="settings">
+
+  <h2 class="settings-group">Preferences</h2>
+  <div class="settings-rows">
+    <details class="setting" id="appearance"{% if open == "appearance" %} open{% endif %}>
+      <summary>
+        <span class="setting-icon"><i class="bi bi-circle-half" aria-hidden="true"></i></span>
+        <span class="setting-name">Appearance<small>Light or dark</small></span>
+        <span class="setting-now">{{ user.get_theme_display }}</span>
+      </summary>
+      <div class="setting-body">
+        <form method="post" action="{% url 'save_appearance' %}" class="choice-grid">
+          {% csrf_token %}
+          {% for value, label in themes %}
+            <button type="submit" name="theme" value="{{ value }}" class="choice{% if user.theme == value %} on{% endif %}" aria-pressed="{% if user.theme == value %}true{% else %}false{% endif %}">
+              <span class="theme-picture theme-picture-{{ value }}" aria-hidden="true"></span>
+              <span>{{ label }}</span>
+            </button>
+          {% endfor %}
+        </form>
+      </div>
+    </details>
+
+    <details class="setting" id="text"{% if open == "text" %} open{% endif %}>
+      <summary>
+        <span class="setting-icon"><i class="bi bi-type" aria-hidden="true"></i></span>
+        <span class="setting-name">Text size<small>Easier reading</small></span>
+        <span class="setting-now">{{ user.get_text_size_display }}</span>
+      </summary>
+      <div class="setting-body">
+        <form method="post" action="{% url 'save_appearance' %}" class="choice-grid">
+          {% csrf_token %}
+          {% for value, label in text_sizes %}
+            <button type="submit" name="text_size" value="{{ value }}" class="choice{% if user.text_size == value %} on{% endif %}" aria-pressed="{% if user.text_size == value %}true{% else %}false{% endif %}">
+              <span class="size-sample size-sample-{{ value }}" aria-hidden="true">Aa</span>
+              <span>{{ label }}</span>
+            </button>
+          {% endfor %}
+        </form>
+      </div>
+    </details>
+  </div>
+
+  <h2 class="settings-group">Job search</h2>
+  <div class="settings-rows">
+    <details class="setting" id="location"{% if open == "location" %} open{% endif %}>
+      <summary>
+        <span class="setting-icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span>
+        <span class="setting-name">Home location<small>Where search starts</small></span>
+        <span class="setting-now">{{ user.home_location|default:"Not set" }}</span>
+      </summary>
+      <div class="setting-body">
+        <form method="post" action="{% url 'jobfinder:save_home_location' %}">
+          {% csrf_token %}
+          <div class="icon-field">
+            <i class="bi bi-geo-alt" aria-hidden="true"></i>
+            <input class="form-control" type="text" name="home_location" id="id_home_location" maxlength="100" value="{{ location_form.home_location.value|default:'' }}" placeholder="City and state, e.g. Missoula, MT" aria-label="City and state">
+          </div>
+          {{ location_form.home_location.errors }}
+          <fieldset>
+            <legend class="setting-sub">Distance</legend>
+            <div class="chips">
+              {% for value, label, chosen in distances %}
+                <input type="radio" class="btn-check" name="search_radius" id="radius-{{ value }}" value="{{ value }}"{% if chosen %} checked{% endif %}>
+                <label class="chip" for="radius-{{ value }}">{{ label }}</label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <div class="setting-actions"><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+      </div>
+    </details>
+
+    <details class="setting" id="filters"{% if open == "filters" %} open{% endif %}>
+      <summary>
+        <span class="setting-icon"><i class="bi bi-sliders" aria-hidden="true"></i></span>
+        <span class="setting-name">Default filters<small>Applied to every search</small></span>
+        <span class="setting-now">{{ filters_summary }}</span>
+      </summary>
+      <div class="setting-body">
+        <form method="post" action="{% url 'save_default_filters' %}">
+          {% csrf_token %}
+          {% for field in filters_form %}
+            <fieldset>
+              <legend class="setting-sub">{{ field.label }}</legend>
+              <div class="chips">
+                {% for choice in field %}
+                  <input type="checkbox" class="btn-check" name="{{ field.html_name }}" id="{{ choice.id_for_label }}" value="{{ choice.data.value }}"{% if choice.data.selected %} checked{% endif %}>
+                  <label class="chip" for="{{ choice.id_for_label }}">{{ choice.choice_label }}</label>
+                {% endfor %}
+              </div>
+            </fieldset>
+          {% endfor %}
+          <div class="setting-actions"><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+      </div>
+    </details>
+
+    <details class="setting" id="sites"{% if open == "sites" %} open{% endif %}>
+      <summary>
+        <span class="setting-icon"><i class="bi bi-building-add" aria-hidden="true"></i></span>
+        <span class="setting-name">Company sites<small>Add a company's jobs to search</small></span>
+        <span class="setting-now">{{ sites_summary }}</span>
+      </summary>
+      <div class="setting-body">
+        <div class="setting-explain">
+          <p>Don't see a company's jobs here? Paste the link to its careers page, and we'll add its openings to search for everyone.</p>
+          <ol>
+            <li>Find the company's <strong>Careers</strong> or <strong>Jobs</strong> page.</li>
+            <li>Copy the web address.</li>
+            <li>Paste it below and click <strong>Add</strong>. It can take a few seconds.</li>
+          </ol>
+          <p class="setting-small">Works with careers pages run by Greenhouse, Lever, Ashby, Workday and SmartRecruiters, which most tech companies use.</p>
+        </div>
+
+        <form method="post" action="{% url 'jobfinder:add_company_site' %}" class="add-row">
+          {% csrf_token %}
+          <div class="icon-field">
+            <i class="bi bi-link-45deg" aria-hidden="true"></i>
+            <input class="form-control" type="text" name="url" id="id_url" maxlength="500" required value="{{ site_form.url.value|default:'' }}" placeholder="careers.company.com" aria-label="Company careers page">
+          </div>
+          <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+        {% for error in site_form.url.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+
+        {% for site in company_sites %}
+          <div class="site-item">
+            <span class="setting-icon"><i class="bi bi-building" aria-hidden="true"></i></span>
+            <div>
+              <strong>{{ site.board.name }}</strong>
+              <small>{{ site.board.job_count }} open job{{ site.board.job_count|pluralize }}{% if site.board.last_error %} &middot; <span class="text-danger">last update failed</span>{% endif %}</small>
+            </div>
+            <form method="post" action="{% url 'jobfinder:remove_company_site' site.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="site-remove" aria-label="Remove {{ site.board.name }}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </form>
+          </div>
+        {% endfor %}
+      </div>
+    </details>
+  </div>
+
+  <h2 class="settings-group">Account</h2>
+  <div class="settings-rows">
+    <details class="setting" id="password"{% if open == "password" %} open{% endif %}>
+      <summary>
+        <span class="setting-icon"><i class="bi bi-key" aria-hidden="true"></i></span>
+        <span class="setting-name">Password<small>Change it</small></span>
+      </summary>
+      <div class="setting-body">
+        <form method="post" action="{% url 'change_password' %}" novalidate>
+          {% csrf_token %}
+          <div class="icon-field">
+            <i class="bi bi-lock" aria-hidden="true"></i>
+            <input class="form-control" type="password" name="old_password" id="id_old_password" autocomplete="current-password" placeholder="Current password" aria-label="Current password">
+          </div>
+          {{ password_form.old_password.errors }}
+          <div class="icon-field">
+            <i class="bi bi-key" aria-hidden="true"></i>
+            <input class="form-control" type="password" name="new_password1" id="id_new_password1" autocomplete="new-password" placeholder="New password" aria-label="New password">
+            <button type="button" class="show-password" data-show-password="id_new_password1" aria-label="Show new password" aria-pressed="false"><i class="bi bi-eye" aria-hidden="true"></i></button>
+          </div>
+          <ul class="password-rules password-rules-grid" data-password-rules="id_new_password1" aria-live="polite">
+            {% for rule, pattern in password_rules %}
+              <li data-pattern="{{ pattern }}"><i class="bi bi-circle" aria-hidden="true"></i>{{ rule }}<span class="visually-hidden" data-state></span></li>
+            {% endfor %}
+          </ul>
+          <div class="icon-field">
+            <i class="bi bi-key" aria-hidden="true"></i>
+            <input class="form-control" type="password" name="new_password2" id="id_new_password2" autocomplete="new-password" placeholder="New password again" aria-label="New password again">
+          </div>
+          {{ password_form.new_password2.errors }}
+          <div class="setting-actions"><button type="submit" class="btn btn-primary">Update password</button></div>
+        </form>
+      </div>
+    </details>
+
+    <details class="setting setting-danger" id="delete"{% if open == "delete" %} open{% endif %}>
+      <summary>
+        <span class="setting-icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+        <span class="setting-name">Delete account<small>Permanent</small></span>
+      </summary>
+      <div class="setting-body">
+        <div class="danger-box">
+          <p><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> This deletes your account, saved jobs and resumes. It can't be undone.</p>
+          <form method="post" action="{% url 'delete_account' %}">
+            {% csrf_token %}
+            <div class="icon-field">
+              <i class="bi bi-lock" aria-hidden="true"></i>
+              <input class="form-control" type="password" name="password" id="id_delete_password" autocomplete="current-password" required placeholder="Enter your password to confirm" aria-label="Your password">
+            </div>
+            {{ delete_form.password.errors }}
+            <div class="setting-actions"><button type="submit" class="btn btn-danger" data-needs="id_delete_password">Delete my account</button></div>
+          </form>
+        </div>
+      </div>
+    </details>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% asset 'js/password-rules.js' %}"></script>
+<script src="{% asset 'js/settings.js' %}"></script>
+{% endblock %}

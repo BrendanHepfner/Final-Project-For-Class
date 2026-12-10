@@ -1,4 +1,5 @@
 import os
+import re
 from datetime import date, timedelta
 from io import StringIO
 from unittest import mock
@@ -10,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import fulltext, scraper
-from .models import CompanyBoard, JobFetchLog, JobPosting
+from .models import Application, CompanyBoard, JobFetchLog, JobPosting
 from .scraper import background, enrich, sources
 from .scraper.store import save_jobs
 
@@ -230,21 +231,16 @@ class SearchViewTests(TestCase):
         save_jobs([job(n) for n in range(10, 40)])
         r = self.client.get(reverse("jobfinder:search_jobs"), {"page": 2})
         self.assertEqual(r.context["page_obj"].number, 2)
-        self.assertContains(r, 'value="2" min="1" max="2"')  # the page box
-        self.assertContains(r, "of 2</span>")
+        self.assertContains(r, "Back to the first jobs")
 
-    def test_page_jump_keeps_the_search(self):
-        """The page box submits the current search and filters along with the typed page."""
+    def test_show_more_keeps_the_search(self):
+        """The Show more button carries the current search and filters with it."""
         save_jobs([job(n) for n in range(10, 70)])
         r = self.client.get(
             reverse("jobfinder:search_jobs"),
-            {"job_type": ["full_time", "part_time"], "sort": "title", "page": 2},
+            {"job_type": ["full_time", "part_time"], "sort": "title"},
         )
-        self.assertContains(r, '<input type="hidden" name="job_type" value="full_time">', html=True)
-        self.assertContains(r, '<input type="hidden" name="job_type" value="part_time">', html=True)
-        self.assertContains(r, '<input type="hidden" name="sort" value="title">', html=True)
-        # The old page number isn't sent twice; only the typed one is.
-        self.assertNotContains(r, '<input type="hidden" name="page" value="2">', html=True)
+        self.assertContains(r, 'href="?job_type=full_time&amp;job_type=part_time&amp;sort=title&amp;show=2"')
 
     def test_typed_page_out_of_range(self):
         """A typed page past the end shows the last page; nonsense shows the first."""
@@ -494,8 +490,9 @@ class RatingTests(TestCase):
         self.assertIn("4.3", updates["ratings"][str(Company.objects.get().pk)])
         self.assertContains(first, "data-updates-url")
         self.assertNotContains(r, "data-updates-url")  # nothing left to look up
-        self.assertContains(r, "bi-star-fill")
-        self.assertContains(r, "4.3")
+        panel = self.client.get(reverse("jobfinder:job_panel", args=[JobPosting.objects.get().pk]))
+        self.assertContains(panel, "bi-star-fill")
+        self.assertContains(panel, "4.3")
         self.assertEqual(details.call_count, 1)  # cached on the Company afterwards
         self.assertEqual(Company.objects.get().glassdoor_id, "9079")
 
@@ -596,7 +593,7 @@ class BackgroundSearchTests(TestCase):
         self.assertEqual(self.waiting, [])  # only loading the page (maybe ahead of time) starts nothing
         r = self.visit("Nurse")
         self.fetch.assert_not_called()
-        self.assertContains(r, "Checking other job sites")
+        self.assertContains(r, 'role="status" data-searching>')  # the loading bar is showing
         self.visit("nurse ")  # the same search: not started twice
         self.assertEqual(len(self.waiting), 1)
         updates = self.client.get(r.context["updates_url"]).json()
@@ -606,7 +603,7 @@ class BackgroundSearchTests(TestCase):
         self.assertEqual((updates["running"], updates["added"]), (False, True))
         r = self.visit("nurse")
         self.assertContains(r, "<strong>Nurse</strong>")
-        self.assertNotContains(r, "Checking other job sites")  # cached for 6 hours
+        self.assertNotContains(r, 'role="status" data-searching>')  # cached for 6 hours
         self.assertEqual(len(self.waiting), 1)
 
     def test_nothing_new(self):
@@ -906,3 +903,370 @@ class SqliteSettingsTests(TestCase):
             self.assertIn("WAL", sqlite_init_command(r"C:\Users\me\OneDrive-old"))
             self.assertNotIn("WAL", sqlite_init_command(r"C:\Users\me\OneDrive\code"))
             self.assertNotIn("WAL", sqlite_init_command(r"\\server\share\code"))
+
+
+class HomePageTests(TestCase):
+    def test_introduction_and_mission_but_no_jobs(self):
+        JobPosting.objects.create(title="Should Not Appear", company="Acme", apply_url="https://example.com")
+        r = self.client.get(reverse("jobfinder:home"))
+        self.assertContains(r, "Welcome to UM Job Helper")
+        self.assertContains(r, "Our mission")
+        self.assertContains(r, "To make job searching simpler for students")
+        self.assertContains(r, f'href="{reverse("signup")}"')
+        self.assertContains(r, "What you can do here")
+        self.assertContains(r, '<h2 class="home-title">FAQ</h2>')
+        self.assertNotContains(r, "{hours}")
+        self.assertNotContains(r, "Ready to start looking?")
+        self.assertNotContains(r, "Should Not Appear")
+
+    def test_signed_in_greeting_and_saved_jobs_button(self):
+        user = get_user_model().objects.create_user("griz", password="x", first_name="Monte")
+        self.client.force_login(user)
+        r = self.client.get(reverse("jobfinder:home"))
+        self.assertContains(r, "Welcome back, Monte")
+        self.assertContains(r, "Saved jobs</a>")
+        self.assertNotContains(r, "Sign up</a>")
+
+    def test_faq_shows_three_until_expanded(self):
+        r = self.client.get(reverse("jobfinder:home"))
+        self.assertContains(r, "<details", count=3)
+        self.assertContains(r, "Show all 10 questions")
+        html = r.content.decode()
+        self.assertGreater(html.index("Show all 10 questions"), html.rindex("</details>"))  # under the questions
+        self.assertNotContains(r, "Who can see my resume?")
+        r = self.client.get(reverse("jobfinder:home"), {"faq": "all"})
+        self.assertContains(r, "<details", count=10)
+        self.assertContains(r, "Who can see my resume?")
+        self.assertContains(r, "up to 5 MB")  # filled in from settings
+        self.assertContains(r, "Show fewer questions")
+
+    def test_footer_and_contact_page(self):
+        r = self.client.get(reverse("jobfinder:home"))
+        self.assertContains(r, "UM Job Helper. All rights reserved.")
+        self.assertContains(r, f'href="{reverse("jobfinder:contact")}"')
+        r = self.client.get(reverse("jobfinder:contact"))
+        self.assertContains(r, "mailto:butcherthomas06@gmail.com")
+        self.assertContains(r, "mailto:jaceoreagan@gmail.com")
+        for name in ("Thomas Butcher", "Brendan Hepfner", "Jace O'Reagan", "Benjamin Barlog"):
+            self.assertContains(r, name.replace("'", "&#x27;"))  # as HTML writes an apostrophe
+        self.assertContains(r, "https://github.com/BrendanHepfner/Final-Project-For-Class")
+
+
+class JobIconTests(TestCase):
+    def test_picture_follows_job_type_and_color_follows_company(self):
+        from .templatetags.job_icon import job_icon
+
+        intern = job_icon(JobPosting(company="Northwind", job_type=JobPosting.JobType.INTERNSHIP))
+        part_time = job_icon(JobPosting(company=" northwind ", job_type=JobPosting.JobType.PART_TIME))
+        self.assertIn("bi-mortarboard", intern)
+        self.assertIn("bi-clock", part_time)
+        color = intern.split("background: ")[1][:7]
+        self.assertIn(color, part_time)  # same company, same color
+
+
+class LocationSearchTests(TestCase):
+    """Distance search, state names and the saved home location."""
+
+    def setUp(self):
+        for title, location, arrangement in [
+            ("Near Job", "Lolo, MT", "on_site"),
+            ("Town Job", "Missoula, Montana, United States", "on_site"),
+            ("Valley Job", "Hamilton, MT", "on_site"),
+            ("Far Job", "Bozeman, MT", "on_site"),
+            ("Coast Job", "Seattle, WA", "on_site"),
+            ("Anywhere Job", "Remote - USA", "remote"),
+        ]:
+            JobPosting.objects.create(title=title, company="Co", location=location,
+                                      work_arrangement=arrangement, apply_url="https://example.com")
+        patcher = mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def titles(self, **params):
+        response = self.client.get(reverse("jobfinder:search_jobs"), params)
+        return [job.title for job in response.context["page_obj"]]
+
+    def test_radius_keeps_only_nearby_jobs(self):
+        self.assertCountEqual(self.titles(location="Missoula, MT", radius="10"), ["Near Job", "Town Job"])
+        self.assertCountEqual(self.titles(location="Missoula, MT", radius="50"),
+                              ["Near Job", "Town Job", "Valley Job"])
+        self.assertEqual(len(self.titles(location="Missoula, MT", radius="any")), 6)
+
+    def test_remote_filter_adds_remote_jobs(self):
+        self.assertCountEqual(
+            self.titles(location="Missoula, MT", radius="10", arrangement=["on_site", "remote"]),
+            ["Near Job", "Town Job", "Anywhere Job"])
+        self.assertEqual(self.titles(location="Missoula, MT", radius="10", arrangement=["remote"]),
+                         ["Anywhere Job"])
+
+    def test_state_name_and_code_find_the_same_jobs(self):
+        expected = ["Near Job", "Town Job", "Valley Job", "Far Job"]
+        self.assertCountEqual(self.titles(location="Montana"), expected)
+        self.assertCountEqual(self.titles(location="MT"), expected)
+
+    def test_state_code_does_not_match_inside_words(self):
+        for title, location in [("French Job", "Beaune, Bourgogne-Franche-Comt\u00e9, France"),
+                                ("Italian Job", "Matera, MT, Italy"),
+                                ("List Job", "Montana, Idaho, Wyoming")]:
+            JobPosting.objects.create(title=title, company="Co", location=location, apply_url="https://example.com")
+        found = self.titles(location="MT")
+        self.assertIn("List Job", found)
+        self.assertNotIn("French Job", found)
+        self.assertNotIn("Italian Job", found)
+
+    def test_closest_first_with_distances_shown(self):
+        params = {"location": "Missoula, MT", "radius": "any", "sort": "closest"}
+        self.assertEqual(self.titles(**params),
+                         ["Town Job", "Near Job", "Valley Job", "Far Job", "Coast Job", "Anywhere Job"])
+        far = JobPosting.objects.get(title="Coast Job")
+        panel = self.client.get(reverse("jobfinder:job_panel", args=[far.pk]), {"location": "Missoula, MT"})
+        self.assertContains(panel, "miles away")
+
+    def test_unknown_place_is_matched_as_text(self):
+        self.assertEqual(self.titles(location="Seatt"), ["Coast Job"])
+
+    def test_home_location_is_saved_and_used(self):
+        user = get_user_model().objects.create_user(username="home")
+        self.client.force_login(user)
+        url = reverse("jobfinder:save_home_location")
+        response = self.client.post(url, {"home_location": "Qwxzy", "search_radius": "10"})
+        self.assertContains(response, "find that place")
+        self.client.post(url, {"home_location": "Missoula, MT", "search_radius": "10"})
+        user.refresh_from_db()
+        self.assertEqual((user.home_location, user.search_radius), ("Missoula, MT", "10"))
+        self.assertCountEqual(self.titles(), ["Near Job", "Town Job"])
+        self.assertEqual(len(self.titles(location="")), 6)  # clearing the box searches everywhere
+
+
+class ShowMoreTests(TestCase):
+    def setUp(self):
+        JobPosting.objects.bulk_create(
+            JobPosting(title=f"Job {n:02}", company="Co", apply_url="https://example.com") for n in range(60))
+        patcher = mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_show_more_adds_jobs_and_count_is_on_the_filter_button(self):
+        url = reverse("jobfinder:search_jobs")
+        r = self.client.get(url)
+        self.assertEqual(len(r.context["page_obj"]), 25)
+        self.assertContains(r, ">Show 60 jobs</button>")
+        self.assertContains(r, 'href="?show=2"')
+
+        r = self.client.get(url, {"show": "2", "sort": "title"})
+        self.assertEqual([j.title for j in r.context["page_obj"]], [f"Job {n:02}" for n in range(50)])
+        self.assertContains(r, 'href="?show=3&amp;sort=title"')
+
+        r = self.client.get(url, {"show": "3"})
+        self.assertEqual(len(r.context["page_obj"]), 60)
+        self.assertNotContains(r, "Show more jobs")  # nothing left
+
+    def test_showing_line_and_live_count(self):
+        url = reverse("jobfinder:search_jobs")
+        self.assertContains(self.client.get(url), "Showing 25 of 60")
+        self.assertContains(self.client.get(url, {"show": "3"}), "Showing 60 of 60")
+        count = reverse("jobfinder:search_count")
+        self.assertEqual(self.client.get(count).json(), {"label": "Show 60 jobs"})
+        self.assertEqual(self.client.get(count, {"q": "07"}).json(), {"label": "Show 1 job"})
+        self.assertEqual(self.client.get(count, {"location": "Missoula, MT"}).json(), {"label": "Show 0 jobs"})
+        self.assertEqual(self.client.get(count, {"job_type": "internship"}).json(), {"label": "Show 0 jobs"})
+
+    def test_bad_show_value_is_ignored(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"show": "lots"})
+        self.assertEqual(len(r.context["page_obj"]), 25)
+
+
+class FirstDownloadTests(TestCase):
+    """A new install starts downloading as soon as the app does."""
+
+    def test_starts_only_when_there_are_no_jobs(self):
+        with mock.patch("jobfinder.scraper.refresh.refresh_in_background_if_stale", return_value=True) as start:
+            self.assertTrue(scraper.start_first_download())
+            JobPosting.objects.create(title="Job", company="Co", apply_url="https://example.com")
+            self.assertFalse(scraper.start_first_download())
+        start.assert_called_once()
+
+    def test_quick_sources_come_before_company_boards(self):
+        order = []
+        names = ["refresh_remotive", "refresh_github_lists", "refresh_boards"]
+        patches = [mock.patch(f"jobfinder.scraper.refresh.{name}",
+                              side_effect=lambda *a, _n=name, **k: order.append(_n) or {}) for name in names]
+        patches += [mock.patch("jobfinder.scraper.refresh.sync_companies_file"),
+                    mock.patch("jobfinder.scraper.refresh.fill_match_features"),
+                    mock.patch("jobfinder.scraper.refresh.refresh_index"),
+                    mock.patch("jobfinder.matching.semantic.download_model")]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        scraper.refresh_all()
+        self.assertEqual(order, names)
+
+
+class JobPanelTests(TestCase):
+    """The search page's details panel."""
+
+    def setUp(self):
+        for n, kind in [(1, "internship"), (2, "part_time")]:
+            JobPosting.objects.create(
+                title=f"Panel Job {n}", company="Co", job_type=kind, salary_min=20, salary_max=25,
+                description=f"Description number {n}.", apply_url=f"https://example.com/{n}")
+        patcher = mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_panel_starts_empty_and_cards_stay_short(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"))
+        self.assertContains(r, '<section class="split-panel" id="job-panel" aria-label="Job details"></section>')
+        self.assertNotContains(r, "Description number")  # nothing is opened until a card is clicked
+        self.assertNotContains(r, 'class="pill')
+
+    def test_panel_for_another_job(self):
+        job = JobPosting.objects.get(title="Panel Job 2")
+        r = self.client.get(reverse("jobfinder:job_panel", args=[job.pk]))
+        self.assertContains(r, "Description number 2.")
+        self.assertContains(r, 'aria-label="Close job details"')
+        self.assertContains(r, "Part-time")
+        self.assertContains(r, 'href="https://example.com/2"')
+        self.assertNotContains(r, "<html")  # just the piece that goes in the panel
+        self.assertEqual(self.client.get(reverse("jobfinder:job_panel", args=[999999])).status_code, 404)
+
+
+
+class SavedJobStatusTests(TestCase):
+    """The "Update Status" menu on Saved Jobs."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="tracker")
+        job = JobPosting.objects.create(title="Tracked Job", company="Co", apply_url="https://example.com")
+        self.saved = Application.objects.create(user=self.user, job=job)
+        self.url = reverse("jobfinder:application_status", args=[self.saved.pk])
+        self.client.force_login(self.user)
+
+    def test_menu_on_the_page_and_no_notes(self):
+        r = self.client.get(reverse("jobfinder:tracker"))
+        self.assertContains(r, "Update Status")
+        for label in ("Saved", "Applied", "Interview", "Offer", "Rejected"):
+            self.assertContains(r, f">{label}</button>")
+        self.assertNotContains(r, ">Edit</a>")
+        self.assertNotContains(r, "<textarea")
+
+    def test_picking_a_status_saves_it(self):
+        r = self.client.post(self.url, {"status": "interview"})
+        self.assertRedirects(r, reverse("jobfinder:tracker"))
+        self.saved.refresh_from_db()
+        self.assertEqual(self.saved.status, "interview")
+
+    def test_unknown_status_and_other_people_are_refused(self):
+        self.client.post(self.url, {"status": "nonsense"})
+        self.assertEqual(self.client.get(self.url).status_code, 405)  # only the menu's form
+        self.client.force_login(get_user_model().objects.create_user(username="someone-else"))
+        self.assertEqual(self.client.post(self.url, {"status": "offer"}).status_code, 404)
+        self.saved.refresh_from_db()
+        self.assertEqual(self.saved.status, "saved")
+
+    def test_homepage_no_longer_mentions_notes(self):
+        r = self.client.get(reverse("jobfinder:home"), {"faq": "all"})
+        self.assertContains(r, "use Update Status")
+        self.assertNotContains(r, "add notes")
+
+    def test_back_link_returns_to_where_you_came_from(self):
+        url = self.saved.job.get_absolute_url()
+        self.assertContains(self.client.get(reverse("jobfinder:tracker")), f'href="{url}?from=saved"', count=2)
+        r = self.client.get(url, {"from": "saved"})
+        self.assertContains(r, "Back to saved jobs")
+        self.assertNotContains(r, "Back to search")
+        r = self.client.get(url)
+        self.assertContains(r, "Back to search")
+        self.assertNotContains(r, "Back to saved jobs")
+
+
+
+class MatchSectionTests(TestCase):
+    """The resume match box in the search page's details panel."""
+
+    def render(self, score, have=(), missing=()):
+        from django.template.loader import render_to_string
+
+        fit = {"score": score, "resume_score": 70, "keyword_score": None, "salary_score": 8,
+               "skills_matched": list(have), "skills_missing": list(missing), "flags": []}
+        return render_to_string("jobfinder/_job_fit.html", {"fit": fit})
+
+    def test_score_circle_and_skills_without_the_bars(self):
+        html = self.render(61, have=["excel"], missing=["cad", "communication", "requirements"])
+        self.assertIn("61%", html)
+        self.assertIn("Good match", html)
+        self.assertIn("You have 1 of 4 skills this job asks for.", html)
+        self.assertIn('data-skill="excel"', html)
+        self.assertIn('data-skill="cad"', html)
+        for removed in ("Resume fit", "Keywords", "Salary", "match-bar"):
+            self.assertNotIn(removed, html)
+
+    def test_words_follow_the_score(self):
+        for score, word in [(90, "Great match"), (55, "Good match"), (40, "Fair match"), (10, "Low match")]:
+            self.assertIn(word, self.render(score))
+        self.assertIn("doesn&#x27;t list specific skills", self.render(10))
+
+
+class ScrollHeaderTests(TestCase):
+    def test_every_page_loads_the_animation_and_names_special_headers(self):
+        with mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False):
+            for name, title in [("jobfinder:home", "Welcome"), ("jobfinder:search_jobs", "Search jobs")]:
+                r = self.client.get(reverse(name))
+                self.assertContains(r, "js/scroll-header.js")
+                self.assertContains(r, f'data-nav-title="{title}"')
+            self.assertContains(self.client.get(reverse("jobfinder:contact")), "js/scroll-header.js")
+
+
+
+class ReviewFixTests(TestCase):
+    """Problems found going through the whole site."""
+
+    def setUp(self):
+        patcher = mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        cache.clear()
+        self.job = JobPosting.objects.create(
+            title="Analyst", company="Co", location="Austin, TX; Missoula, MT; Remote - USA",
+            apply_url="https://example.com")
+
+    def test_distance_menu_shows_what_is_searched(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"q": "analyst"})
+        self.assertEqual(r.context["form"]["radius"].value(), "50")
+
+    def test_filter_panel_starts_closed(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"), {"sort": "title", "job_type": "full_time"})
+        self.assertContains(r, '<div class="collapse" id="filterPanel">')
+
+    def test_each_default_filter_button_has_its_own_box(self):
+        self.client.force_login(get_user_model().objects.create_user(username="boxes"))
+        html = self.client.get(reverse("settings")).content.decode()
+        section = html[html.index('id="filters"'):html.index('id="sites"')]
+        ids = re.findall(r'<input type="checkbox" class="btn-check" name="\w+" id="([^"]+)"', section)
+        self.assertEqual(len(ids), 7)
+        self.assertEqual(len(set(ids)), 7)
+        for box in ids:
+            self.assertIn(f'<label class="chip" for="{box}">', section)
+
+    def test_places_are_suggested_one_at_a_time(self):
+        r = self.client.get(reverse("jobfinder:search_suggestions"), {"field": "location", "q": "mis"})
+        self.assertEqual(r.json()["results"], ["Missoula, MT"])
+
+    def test_skill_names(self):
+        from .templatetags.match_fit import skill_name, skill_summary
+
+        for raw, shown in [("sql", "SQL"), ("javascript", "JavaScript"), ("machine learning", "Machine Learning"),
+                           ("excel", "Excel"), ("iOS", "iOS")]:
+            self.assertEqual(skill_name(raw), shown)
+        self.assertEqual(skill_summary([], [])["sentence"], "This job doesn't list specific skills.")
+
+    def test_saved_job_page_lights_up_saved_jobs_and_remove_confirms_in_place(self):
+        user = get_user_model().objects.create_user(username="saver")
+        saved = Application.objects.create(user=user, job=self.job)
+        self.client.force_login(user)
+        r = self.client.get(reverse("jobfinder:tracker"))
+        self.assertContains(r, "Remove this job from your list?")
+        self.assertContains(r, f'action="{reverse("jobfinder:application_delete", args=[saved.pk])}"')
+        html = self.client.get(self.job.get_absolute_url(), {"from": "saved"}).content.decode()
+        self.assertRegex(html, r'nav-item-x active" href="/tracker/"')
+        self.assertNotRegex(html, r'nav-item-x active" href="/search/"')

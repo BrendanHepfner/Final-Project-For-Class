@@ -27,6 +27,7 @@ from .refresh import (  # noqa: F401
     refresh_in_background_if_stale,
     refresh_remotive,
     search_keyword_sources,
+    start_first_download,
     sync_companies_file,
 )
 from .sites import SiteNotSupported, add_company_site, detect_board, remove_company_site  # noqa: F401

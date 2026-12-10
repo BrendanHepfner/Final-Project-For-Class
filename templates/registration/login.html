@@ -2,11 +2,13 @@
 
 {% block title %}Log in | UM Job Helper{% endblock %}
 
+{% block main_class %}container auth-main pb-5{% endblock %}
+
 {% block hero %}
-  <section class="page-banner">
+  <section class="page-banner auth-banner">
     <div class="container">
-      <h1 class="h2">Log in</h1>
-      <p class="hero-sub mb-0">Welcome back. Log in to see your saved jobs and match scores.</p>
+      <h1 class="h2">Welcome back</h1>
+      <p class="hero-sub mb-0">Log in to see your saved jobs and match scores.</p>
     </div>
   </section>
 {% endblock %}
@@ -16,7 +18,14 @@
     <div class="card-body">
       <form method="post">
         {% csrf_token %}
-        {{ form.as_p }}
+        {{ form.non_field_errors }}
+        {% for field in form %}
+          <p>
+            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}
+            {{ field.errors }}
+          </p>
+        {% endfor %}
         <input type="hidden" name="next" value="{{ next }}">
         <button type="submit" class="btn btn-primary w-100">Log in</button>
       </form>

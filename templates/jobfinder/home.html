@@ -2,100 +2,60 @@
 
 {% block body_class %}page-home{% endblock %}
 
+{# The sections run the full width of the page; each has its own .container inside. #}
+{% block main_class %}home-sections{% endblock %}
+
 {% block hero %}
-  {# Maroon banner that continues straight on from the maroon navbar. #}
-  <section class="hero-banner">
+  {# Maroon banner that continues straight on from the maroon navbar. All text and buttons come from the home view. #}
+  <section class="page-banner home-banner" data-nav-title="Welcome">
     <div class="container">
-      {% if user.is_authenticated %}
-        <h1 class="h2 mb-1">Welcome back, {{ user.first_name|default:user.username }}</h1>
-        <p class="hero-sub mb-4">Search openings from company job boards and keep track of every application.</p>
-      {% else %}
-        <h1 class="h2 mb-1">Find the job. Keep track of it.</h1>
-        <p class="hero-sub mb-4">UM Job Helper lets UM students search postings, save the ones they like, and follow each application.</p>
-      {% endif %}
-      <form class="search-bar" method="get" action="{% url 'jobfinder:search_jobs' %}" data-loading>
-        <label class="search-field">
-          <i class="bi bi-search" aria-hidden="true"></i>
-          <span class="visually-hidden">Job title</span>
-          <input type="text" name="q" placeholder="Job title, keywords, or company" autocomplete="off">
-        </label>
-        <label class="search-field">
-          <i class="bi bi-geo-alt" aria-hidden="true"></i>
-          <span class="visually-hidden">Location</span>
-          <input type="text" name="location" placeholder="City or state" autocomplete="off">
-        </label>
-        <button class="btn btn-primary" type="submit">Find jobs</button>
-      </form>
+      <h1>{{ heading }}</h1>
+      <p class="hero-sub home-intro">{{ intro }}</p>
+      <div class="d-flex flex-wrap gap-2 mt-4">
+        {% for button in buttons %}
+          <a class="btn {{ button.style }}" href="{{ button.url }}">{{ button.label }}</a>
+        {% endfor %}
+      </div>
     </div>
   </section>
 {% endblock %}
 
 {% block content %}
-  <div class="row g-4">
-    <div class="col-lg-8">
-      <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
-        {% if recommended %}
-          <h2 class="h5 mb-0">Recommended for you <span class="fs-6 fw-normal text-body-secondary">&middot; best matches for {{ resume.name }}</span></h2>
-          <a class="text-link small" href="{% url 'jobfinder:search_jobs' %}">See all matches</a>
-        {% else %}
-          <h2 class="h5 mb-0">Newest postings</h2>
-          <a class="text-link small" href="{% url 'jobfinder:search_jobs' %}">See all jobs</a>
-        {% endif %}
-      </div>
-      {% if user.is_authenticated and not recommended %}
-        <p class="small text-body-secondary mt-n2">Upload a resume and this list becomes the jobs that match you best.</p>
-      {% endif %}
-      {% load saved_jobs %}{% saved_jobs_lookup as saved %}
-      <div class="job-list">
-        {% for job in jobs %}
-          <div class="job-card reveal">
-            <span class="job-initial" aria-hidden="true">{{ job.company|first|upper }}</span>
-            <span class="job-body">
-              <a class="job-title stretched-link" href="{{ job.get_absolute_url }}">{{ job.title }}</a>
-              <span class="d-block small">{{ job.company }}</span>
-              {% if job.location %}<span class="d-block small text-body-secondary">{{ job.location }}</span>{% endif %}
-              <span class="job-tags">
-                {% if job.fit %}<span class="pill pill-match">{{ job.fit.score|floatformat:0 }}% match</span>{% endif %}
-                <span class="pill">{{ job.get_job_type_display }}</span>
-                {% if job.expires_at %}<span class="pill {% if job.days_left <= 7 %}pill-urgent{% endif %}">Closes {{ job.expires_at|date:"M j" }}</span>{% endif %}
-              </span>
-            </span>
-            {% include "jobfinder/_save_button.html" with job=job saved=saved %}
+  <section class="home-section home-mission">
+    <div class="container">
+      <h2>Our mission</h2>
+      <p>{{ mission }}</p>
+    </div>
+  </section>
+
+  <section class="home-section home-white">
+    <div class="container">
+      <h2 class="home-title">What you can do here</h2>
+      <div class="row g-4">
+        {% for title, text in features %}
+          <div class="col-md-4">
+            <div class="home-feature">
+              <h3>{{ title }}</h3>
+              <p>{{ text }}</p>
+            </div>
           </div>
-        {% empty %}
-          <div class="card card-body text-body-secondary">No postings yet. Check back soon.</div>
         {% endfor %}
       </div>
     </div>
+  </section>
 
-    <aside class="col-lg-4">
-      {% if user.is_authenticated %}
-        <div class="card card-body mb-3 reveal">
-          <h2 class="h6 mb-1">Your resume</h2>
-          {% if resume %}
-            <p class="text-body-secondary small mb-3">Recommendations and search results are matched against <strong>{{ resume.name }}</strong>.</p>
-          {% else %}
-            <p class="text-body-secondary small mb-3">Upload one and every search result shows how well it matches you.</p>
-          {% endif %}
-          <a class="btn btn-outline-primary btn-sm align-self-start" href="{% url 'documents:resume_upload' %}"><i class="bi bi-upload me-1"></i>Upload a resume</a>
-        </div>
-        <div class="card card-body reveal">
-          <h2 class="h6 mb-3">Your applications</h2>
-          {% for label, count in status_counts %}
-            <div class="d-flex justify-content-between small mb-2"><span>{{ label }}</span><strong data-status-count="{{ label }}">{{ count }}</strong></div>
-          {% endfor %}
-          <a class="text-link small mt-1" href="{% url 'jobfinder:tracker' %}">Go to Saved Jobs</a>
-        </div>
-      {% else %}
-        <div class="card card-body reveal">
-          <h2 class="h6 mb-1">Save jobs and track applying</h2>
-          <p class="text-body-secondary small mb-3">Make a free account to keep jobs in one place and follow each one from Saved to Offer.</p>
-          <div class="d-flex gap-2">
-            <a class="btn btn-primary btn-sm" href="{% url 'signup' %}">Sign up</a>
-            <a class="btn btn-outline-primary btn-sm" href="{% url 'login' %}">Log in</a>
-          </div>
-        </div>
-      {% endif %}
-    </aside>
-  </div>
+  <section class="home-section" id="faq">
+    <div class="container">
+      <h2 class="home-title">FAQ</h2>
+      <div class="home-faq">
+        {% for question, answer in faq %}
+          <details>
+            <summary>{{ question }}</summary>
+            <p>{{ answer }}</p>
+          </details>
+        {% endfor %}
+      </div>
+      <a class="btn btn-outline-primary mt-4" href="{{ faq_toggle.url }}">{{ faq_toggle.label }}</a>
+    </div>
+  </section>
 {% endblock %}

@@ -1,0 +1,12 @@
+{# "You have" and "Missing" skill buttons. Takes: summary (from match_fit.py). Clicking one adds it to the resume or removes it (static/js/skill-chips.js). #}
+{% load match_fit %}
+<h4 class="match-group">You have</h4>
+<div class="match-skills" data-skill-list="have">
+  <span class="skill-empty text-body-secondary"{% if summary.have %} hidden{% endif %}>None yet</span>
+  {% for s in summary.have %}<button type="button" class="match-skill skill-chip have" data-skill="{{ s }}" title="On your resume. Click to remove “{{ s|skill_name }}” from your skills"><span class="skill-mark" hidden></span>{{ s|skill_name }}</button>{% endfor %}
+</div>
+<h4 class="match-group">Missing</h4>
+<div class="match-skills" data-skill-list="missing">
+  <span class="skill-empty text-body-secondary"{% if summary.missing %} hidden{% endif %}>Nothing missing</span>
+  {% for s in summary.missing %}<button type="button" class="match-skill skill-chip missing" data-skill="{{ s }}" title="Not on your resume. Click to add “{{ s|skill_name }}” to your skills"><span class="skill-mark" hidden></span>{{ s|skill_name }}</button>{% endfor %}
+</div>
