@@ -99,6 +99,23 @@
       form.addEventListener("submit", () => document.body.classList.add("is-searching")));
     window.addEventListener("pageshow", () => document.body.classList.remove("is-searching"));
 
+    // Slow forms (data-pending-label="Reading your resume…"): when sent, the submit button turns
+    // into a spinner with that label, so it's clear the page is working and it isn't sent twice.
+    document.addEventListener("submit", event => {
+      const form = event.target;
+      const button = form.matches && form.matches("form[data-pending-label]") && form.querySelector("button[type=submit]");
+      if (!button || event.defaultPrevented) return;
+      button.dataset.idleHtml = button.innerHTML;
+      button.disabled = true;
+      button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>';
+      button.append(form.dataset.pendingLabel);
+    });
+    window.addEventListener("pageshow", () => document.querySelectorAll("button[data-idle-html]").forEach(button => {
+      button.innerHTML = button.dataset.idleHtml;  // Back to a page the browser kept in memory
+      button.disabled = false;
+      delete button.dataset.idleHtml;
+    }));
+
   </script>
   {# Styled dropdowns for every <select> (runs after the line above that adds .form-select). #}
   <script src="{% static 'js/select-menus.js' %}"></script>

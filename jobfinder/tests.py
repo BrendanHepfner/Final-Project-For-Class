@@ -311,11 +311,18 @@ class SearchViewTests(TestCase):
                 mock.patch("subprocess.Popen") as popen:
             popen.return_value.poll.return_value = None  # running
             self.assertTrue(self.client.get(url).context["refreshing"])
-            self.assertTrue(self.client.get(url).context["refreshing"])
+            r = self.client.get(url)
+            self.assertTrue(r.context["refreshing"])
+            # The page asks how the refresh is going, and is told when it's done.
+            updates = self.client.get(r.context["updates_url"]).json()
+            self.assertEqual((updates["running"], updates["refreshing"], updates["refreshed"]), (True, True, False))
+            self.assertEqual(updates["postings"], 2)
             popen.assert_called_once()
             self.assertEqual(popen.call_args.args[0][-1], "refresh_jobs")
             self.assertEqual(popen.call_args.kwargs["env"]["UMJOBHELPER_PARENT_PID"], str(os.getpid()))
             popen.return_value.poll.return_value = 1  # failed: not started again right away
+            updates = self.client.get(r.context["updates_url"]).json()
+            self.assertEqual((updates["running"], updates["refreshing"], updates["refreshed"]), (False, False, True))
             self.assertFalse(self.client.get(url).context["refreshing"])
             popen.assert_called_once()
             scraper.refresh._started -= timedelta(minutes=scraper.refresh.RESTART_MINUTES)
