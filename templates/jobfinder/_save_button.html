@@ -7,7 +7,7 @@
   (data-save) sends them without reloading.
 {% endcomment %}{% with app_id=saved|lookup:job.pk %}
 {% if not user.is_authenticated %}
-  <a class="save-btn" href="{% url 'login' %}?next={{ request.get_full_path|urlencode }}" title="Log in to save this job" aria-label="Log in to save {{ job.title }}"><i class="bi bi-bookmark"></i></a>
+  <a class="save-btn" href="{% url 'login' %}?next={{ next_url|default:request.get_full_path|urlencode }}" title="Log in to save this job" aria-label="Log in to save {{ job.title }}"><i class="bi bi-bookmark"></i></a>
 {% elif app_id %}
   <form method="post" action="{% url 'jobfinder:application_delete' app_id %}" class="save-form" data-save>
     {% csrf_token %}<input type="hidden" name="next" value="{{ next_url|default:request.get_full_path }}">

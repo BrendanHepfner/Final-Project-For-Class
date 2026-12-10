@@ -1,0 +1,56 @@
+{% comment %}
+  One job's details, beside the search results. Takes: job (with distance_label), next_url.
+  When a card is clicked, static/js/job-panel.js loads this from views.job_panel and puts
+  that card's match score in [data-fit-slot].
+{% endcomment %}{% load job_icon saved_jobs %}{% saved_jobs_lookup as saved %}
+<div class="panel-head">
+  <button type="button" class="btn-close panel-close" aria-label="Close job details"></button>
+  <div class="d-flex align-items-center gap-2 pe-5">
+    {% job_icon job %}
+    <span class="fw-semibold">{{ job.company }}
+      <span data-company-rating="{{ job.employer_id|default:'' }}">{% include "jobfinder/_rating.html" with company=job.employer %}</span>
+    </span>
+  </div>
+  <h2 class="panel-title">{{ job.title }}</h2>
+  {% if job.location %}<div class="text-body-secondary">{{ job.location }}{% if job.distance_label %} &middot; <span class="job-distance">{{ job.distance_label }}</span>{% endif %}</div>{% endif %}
+  <div class="job-tags">
+    <span class="pill">{{ job.get_job_type_display }}</span>
+    <span class="pill">{{ job.get_work_arrangement_display }}</span>
+    {% if job.salary_display %}<span class="pill pill-pay">{{ job.salary_display }}</span>{% endif %}
+    {% if job.expires_at %}<span class="pill {% if job.days_left <= 7 %}pill-urgent{% endif %}">Closes {{ job.expires_at|date:"M j" }}</span>{% endif %}
+  </div>
+  <div class="d-flex align-items-center gap-2 mt-3">
+    {% if job.is_expired %}
+      <span class="btn btn-primary disabled">Applications closed</span>
+    {% else %}
+      <a class="btn btn-primary" href="{{ job.apply_url }}" target="_blank" rel="noopener">Apply on company site <i class="bi bi-box-arrow-up-right"></i></a>
+    {% endif %}
+    {% include "jobfinder/_save_button.html" with job=job saved=saved %}
+  </div>
+</div>
+
+<div class="panel-body">
+  <div data-fit-slot></div>
+
+  <h3 class="h6 fw-bold">Job details</h3>
+  <dl class="panel-facts">
+    {% if job.experience_level %}
+      <dt>Experience</dt>
+      <dd>{{ job.get_experience_level_display }}{% if job.min_years_experience is not None %} &middot; {{ job.min_years_experience }}+ year{{ job.min_years_experience|pluralize }}{% endif %}</dd>
+    {% endif %}
+    {% if job.degree %}<dt>Degree</dt><dd>{{ job.get_degree_display }} ({% if job.degree_required %}required{% else %}preferred{% endif %})</dd>{% endif %}
+    {% if job.clearance %}<dt>Clearance</dt><dd><span class="badge text-bg-danger">Mentions: {{ job.clearance }}</span></dd>{% endif %}
+    <dt>Salary</dt><dd>{{ job.salary_display|default:"Not listed" }}</dd>
+    <dt>Posted</dt><dd>{% if job.date_posted %}{{ job.date_posted|date:"F j, Y" }}{% else %}Not listed{% endif %}</dd>
+    <dt>Apply by</dt><dd>{% if job.expires_at %}{{ job.expires_at|date:"F j, Y" }}{% else %}No deadline listed{% endif %}</dd>
+    {% if job.source != "manual" %}<dt>Source</dt><dd>{{ job.get_source_display }}</dd>{% endif %}
+  </dl>
+
+  <h3 class="h6 fw-bold mt-3">About the job</h3>
+  {% if job.description %}
+    <div class="panel-description">{{ job.description|linebreaks }}</div>
+  {% else %}
+    <p class="text-body-secondary">No description was provided. The company's page has the full posting.</p>
+  {% endif %}
+  <a class="text-link" href="{{ job.get_absolute_url }}">Open full job page &rarr;</a>
+</div>

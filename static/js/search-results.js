@@ -157,7 +157,10 @@
     const count = results.querySelectorAll(".job-card").length;
     link.classList.add("disabled");
     const y = scrollY;
+    const open = results.querySelector(".job-card.is-selected");
+    const keep = open && open.dataset.panelUrl;
     await show(link.href, { how: "replace", y });
+    if (keep) document.dispatchEvent(new CustomEvent("results:more", { detail: keep })); // job-panel.js
     const next = results.querySelectorAll(".job-card .job-title")[count]; // first new job
     if (next) next.focus({ preventScroll: true });
   }

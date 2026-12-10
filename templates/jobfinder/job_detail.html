@@ -8,7 +8,7 @@
   {# Maroon banner like the home page: title, company, tags, and the Apply / Save buttons. #}
   <section class="page-banner">
     <div class="container">
-      <a class="banner-back" href="{% url 'jobfinder:search_jobs' %}"><i class="bi bi-arrow-left"></i> Back to search</a>
+      <a class="banner-back" href="{{ back.url }}"><i class="bi bi-arrow-left"></i> {{ back.label }}</a>
       <div class="d-flex flex-wrap align-items-center gap-3">
         {% job_icon job %}
         <div>

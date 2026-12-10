@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import fulltext, scraper
-from .models import CompanyBoard, JobFetchLog, JobPosting
+from .models import Application, CompanyBoard, JobFetchLog, JobPosting
 from .scraper import background, enrich, sources
 from .scraper.store import save_jobs
 
@@ -489,8 +489,9 @@ class RatingTests(TestCase):
         self.assertIn("4.3", updates["ratings"][str(Company.objects.get().pk)])
         self.assertContains(first, "data-updates-url")
         self.assertNotContains(r, "data-updates-url")  # nothing left to look up
-        self.assertContains(r, "bi-star-fill")
-        self.assertContains(r, "4.3")
+        panel = self.client.get(reverse("jobfinder:job_panel", args=[JobPosting.objects.get().pk]))
+        self.assertContains(panel, "bi-star-fill")
+        self.assertContains(panel, "4.3")
         self.assertEqual(details.call_count, 1)  # cached on the Company afterwards
         self.assertEqual(Company.objects.get().glassdoor_id, "9079")
 
@@ -591,7 +592,7 @@ class BackgroundSearchTests(TestCase):
         self.assertEqual(self.waiting, [])  # only loading the page (maybe ahead of time) starts nothing
         r = self.visit("Nurse")
         self.fetch.assert_not_called()
-        self.assertContains(r, "Checking other job sites")
+        self.assertContains(r, 'role="status" data-searching>')  # the loading bar is showing
         self.visit("nurse ")  # the same search: not started twice
         self.assertEqual(len(self.waiting), 1)
         updates = self.client.get(r.context["updates_url"]).json()
@@ -601,7 +602,7 @@ class BackgroundSearchTests(TestCase):
         self.assertEqual((updates["running"], updates["added"]), (False, True))
         r = self.visit("nurse")
         self.assertContains(r, "<strong>Nurse</strong>")
-        self.assertNotContains(r, "Checking other job sites")  # cached for 6 hours
+        self.assertNotContains(r, 'role="status" data-searching>')  # cached for 6 hours
         self.assertEqual(len(self.waiting), 1)
 
     def test_nothing_new(self):
@@ -1015,7 +1016,9 @@ class LocationSearchTests(TestCase):
         params = {"location": "Missoula, MT", "radius": "any", "sort": "closest"}
         self.assertEqual(self.titles(**params),
                          ["Town Job", "Near Job", "Valley Job", "Far Job", "Coast Job", "Anywhere Job"])
-        self.assertContains(self.client.get(reverse("jobfinder:search_jobs"), params), "miles away")
+        far = JobPosting.objects.get(title="Coast Job")
+        panel = self.client.get(reverse("jobfinder:job_panel", args=[far.pk]), {"location": "Missoula, MT"})
+        self.assertContains(panel, "miles away")
 
     def test_unknown_place_is_matched_as_text(self):
         self.assertEqual(self.titles(location="Seatt"), ["Coast Job"])
@@ -1095,4 +1098,82 @@ class FirstDownloadTests(TestCase):
             self.addCleanup(patch.stop)
         scraper.refresh_all()
         self.assertEqual(order, names)
+
+
+class JobPanelTests(TestCase):
+    """The search page's details panel."""
+
+    def setUp(self):
+        for n, kind in [(1, "internship"), (2, "part_time")]:
+            JobPosting.objects.create(
+                title=f"Panel Job {n}", company="Co", job_type=kind, salary_min=20, salary_max=25,
+                description=f"Description number {n}.", apply_url=f"https://example.com/{n}")
+        patcher = mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_panel_starts_empty_and_cards_stay_short(self):
+        r = self.client.get(reverse("jobfinder:search_jobs"))
+        self.assertContains(r, '<section class="split-panel" id="job-panel" aria-label="Job details"></section>')
+        self.assertNotContains(r, "Description number")  # nothing is opened until a card is clicked
+        self.assertNotContains(r, 'class="pill')
+
+    def test_panel_for_another_job(self):
+        job = JobPosting.objects.get(title="Panel Job 2")
+        r = self.client.get(reverse("jobfinder:job_panel", args=[job.pk]))
+        self.assertContains(r, "Description number 2.")
+        self.assertContains(r, 'aria-label="Close job details"')
+        self.assertContains(r, "Part-time")
+        self.assertContains(r, 'href="https://example.com/2"')
+        self.assertNotContains(r, "<html")  # just the piece that goes in the panel
+        self.assertEqual(self.client.get(reverse("jobfinder:job_panel", args=[999999])).status_code, 404)
+
+
+
+class SavedJobStatusTests(TestCase):
+    """The "Update Status" menu on Saved Jobs."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="tracker")
+        job = JobPosting.objects.create(title="Tracked Job", company="Co", apply_url="https://example.com")
+        self.saved = Application.objects.create(user=self.user, job=job)
+        self.url = reverse("jobfinder:application_status", args=[self.saved.pk])
+        self.client.force_login(self.user)
+
+    def test_menu_on_the_page_and_no_notes(self):
+        r = self.client.get(reverse("jobfinder:tracker"))
+        self.assertContains(r, "Update Status")
+        for label in ("Saved", "Applied", "Interview", "Offer", "Rejected"):
+            self.assertContains(r, f">{label}</button>")
+        self.assertNotContains(r, ">Edit</a>")
+        self.assertNotContains(r, "<textarea")
+
+    def test_picking_a_status_saves_it(self):
+        r = self.client.post(self.url, {"status": "interview"})
+        self.assertRedirects(r, reverse("jobfinder:tracker"))
+        self.saved.refresh_from_db()
+        self.assertEqual(self.saved.status, "interview")
+
+    def test_unknown_status_and_other_people_are_refused(self):
+        self.client.post(self.url, {"status": "nonsense"})
+        self.assertEqual(self.client.get(self.url).status_code, 405)  # only the menu's form
+        self.client.force_login(get_user_model().objects.create_user(username="someone-else"))
+        self.assertEqual(self.client.post(self.url, {"status": "offer"}).status_code, 404)
+        self.saved.refresh_from_db()
+        self.assertEqual(self.saved.status, "saved")
+
+    def test_homepage_no_longer_mentions_notes(self):
+        r = self.client.get(reverse("jobfinder:home"), {"faq": "all"})
+        self.assertContains(r, "use Update Status")
+        self.assertNotContains(r, "add notes")
+
+    def test_back_link_returns_to_where_you_came_from(self):
+        url = self.saved.job.get_absolute_url()
+        self.assertContains(self.client.get(reverse("jobfinder:tracker")), f'href="{url}?from=saved"', count=2)
+        r = self.client.get(url, {"from": "saved"})
+        self.assertContains(r, "Back to saved jobs")
+        self.assertNotContains(r, "Back to search")
+        r = self.client.get(url)
+        self.assertContains(r, "Back to search")
+        self.assertNotContains(r, "Back to saved jobs")
 
