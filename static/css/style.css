@@ -230,6 +230,16 @@ body.is-searching .search-toast { display: flex; }
 .spinner-ring { flex: 0 0 auto; width: 26px; height: 26px; border: 3px solid var(--line); border-top-color: var(--um-maroon); border-radius: 50%; animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* While the job boards are downloading (search page): a slim bar joined to the bottom of the
+   maroon search area, full width, moving like the one at the top during a search.
+   The negative margins undo the space and side margins of <main class="container py-4">. */
+.refresh-bar { margin: -1.5rem calc(50% - 50vw) 1rem; }
+.refresh-track { position: relative; height: 4px; overflow: hidden; background: var(--um-blush); }
+.refresh-track span { position: absolute; inset: 0; width: 40%; background: var(--um-maroon); animation: slide-across 1.2s ease-in-out infinite; }
+.refresh-bar p { margin: 0; padding-top: .5rem; text-align: center; font-size: .85rem; color: var(--muted); }
+body.page-search { overflow-x: clip; }   /* the full-width bar never adds a sideways scroll */
+@media (prefers-reduced-motion: reduce) { .refresh-track span { animation: none; width: 100%; } }
+
 /* ---------- 11. Scroll animations ----------
    Items fade in and rise as they scroll into view. Pure CSS: animation-timeline: view()
    ties the animation to scroll position. Browsers without it just show items normally.

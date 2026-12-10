@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load assets %}
 {% load job_icon %}
 
 {% block title %}{{ job.title }} | UM Job Helper{% endblock %}
@@ -174,6 +175,6 @@
 {% endblock %}
 
 {% block scripts %}{% load static %}
-{% if comparison %}<script src="{% static 'js/skill-chips.js' %}"></script>{% endif %}
-{% if looking_up %}<script src="{% static 'js/live-updates.js' %}"></script>{% endif %}
+{% if comparison %}<script src="{% asset 'js/skill-chips.js' %}"></script>{% endif %}
+{% if looking_up %}<script src="{% asset 'js/live-updates.js' %}"></script>{% endif %}
 {% endblock %}
