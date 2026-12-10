@@ -19,7 +19,7 @@
 {% block content %}
   <div class="card form-card">
     <div class="card-body">
-      <form method="post" enctype="multipart/form-data">
+      <form method="post" enctype="multipart/form-data" data-pending-label="Reading your resume…">
         {% csrf_token %}
         <div class="mb-3">
           {{ form.document.label_tag }} {{ form.document }}

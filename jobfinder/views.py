@@ -287,6 +287,8 @@ def search_jobs(request):
     rating_ids = scraper.ratings_due([job.employer for job in page_obj], keys)
     if rating_ids:
         updates["company"] = rating_ids
+    if refreshing:  # the page offers the new postings when the refresh is done
+        updates["refresh"] = 1
 
     return render(
         request,
@@ -304,12 +306,15 @@ def search_jobs(request):
 
 
 def search_updates(request):
-    """/search/updates/?q=&location=&company=1&company=2 - what background lookups found, as
-    JSON. With start=1 (a page's first request) it starts the ones that are due.
+    """/search/updates/?q=&location=&company=1&company=2&refresh=1 - what background lookups
+    found, as JSON. With start=1 (a page's first request) it starts the ones that are due.
 
-        running   some lookup isn't finished, so ask again
-        added     the keyword search finished and saved new postings
-        ratings   {company id: HTML} for the companies that have a rating by now
+        running     some lookup isn't finished, so ask again
+        added       the keyword search finished and saved new postings
+        ratings     {company id: HTML} for the companies that have a rating by now
+        refreshing  (refresh=1) the job-board refresh is still downloading
+        refreshed   (refresh=1) it has finished, so the page can show the new postings
+        postings    (refresh=1) open postings in the database so far
     """
     ids = [int(pk) for pk in request.GET.getlist("company")[:PAGE_SIZE] if pk.isascii() and pk.isdigit() and len(pk) < 16]
     if request.GET.get("start"):
@@ -322,12 +327,19 @@ def search_updates(request):
     if request.GET.get("q"):
         search = scraper.keyword_search_status(request.GET["q"], request.GET.get("location", ""))
     done = Company.objects.filter(pk__in=ids, rating__isnull=False)  # each one as soon as it is saved
-    response = JsonResponse({
+    watching_refresh = bool(request.GET.get("refresh"))
+    refreshing = watching_refresh and scraper.is_refreshing()
+    data = {
         "searching": search["running"],
-        "running": search["running"] or bool(pending),
+        "running": search["running"] or bool(pending) or refreshing,
         "added": search["added"] and not search["running"],
         "ratings": {c.pk: render_to_string("jobfinder/_rating.html", {"company": c}) for c in done},
-    })
+    }
+    if watching_refresh:
+        # The refresh saves one board at a time, so the count climbs while it runs.
+        data.update(refreshing=refreshing, refreshed=not refreshing, postings=JobPosting.objects.filter(
+            is_active=True, duplicate_of__isnull=True).count())
+    response = JsonResponse(data)
     response["Cache-Control"] = "no-store"
     return response
 

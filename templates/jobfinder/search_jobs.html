@@ -131,16 +131,20 @@
   {# Replaced as a whole by static/js/search-results.js. #}
   <div id="results">
 
-  {% if refreshing %}
-    <div class="alert alert-info d-flex align-items-center gap-2" role="status">
-      <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-      Pulling the latest postings from company job boards. Search again in a minute for more results.
-    </div>
-  {% endif %}
-
   {% if updates_url %}
     {# Filled in by static/js/live-updates.js as background lookups finish. #}
     <div data-updates-url="{{ updates_url }}">
+      {% if refreshing %}
+        {# Live while the job boards download: a running count, then a link to the new postings #}
+        {# (followed automatically when this page had none to show). #}
+        <div class="alert alert-info d-flex align-items-center gap-2" role="status" data-refreshing>
+          <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+          <span>Pulling the latest postings from company job boards<span data-refresh-count></span>. They'll show up here when it's done, so you can keep browsing.</span>
+        </div>
+        <div class="alert alert-success py-2" role="status" data-refreshed{% if not page_obj.paginator.count %} data-auto-show{% endif %} hidden>
+          The latest postings are in. <a class="alert-link" href="{{ request.get_full_path }}" data-results-link>Show them</a>
+        </div>
+      {% endif %}
       <p class="small text-body-secondary mb-2" role="status" data-searching{% if not searching %} hidden{% endif %}>
         <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Checking other job sites for more postings&hellip;
       </p>
