@@ -1,3 +1,5 @@
+from unittest import mock
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
@@ -79,3 +81,113 @@ class PasswordRuleTests(TestCase):
         for rule in ("At least 8 characters", "One capital letter", "One number", "One symbol"):
             self.assertContains(r, rule)
 
+
+
+class SettingsPageTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username="monte", password="Glacier-406", first_name="Monte", last_name="Bear", email="m@example.com")
+        self.client.force_login(self.user)
+        # Opening the search page must not start a real job download during tests.
+        patcher = mock.patch("jobfinder.scraper.refresh_in_background_if_stale", return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def reload(self):
+        self.user.refresh_from_db()
+        return self.user
+
+    def test_needs_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get(reverse("settings")).status_code, 302)
+
+    def test_page_has_every_setting(self):
+        r = self.client.get(reverse("settings"))
+        for name in ("Appearance", "Text size", "Home location", "Default filters",
+                     "Company sites", "Password", "Delete account"):
+            self.assertContains(r, name)
+
+    def test_menu_has_settings_and_no_saved_jobs(self):
+        html = self.client.get(reverse("settings")).content.decode()
+        menu = html[html.index('class="dropdown-menu dropdown-menu-end"'):html.index("Log out")]
+        self.assertIn(">Settings</a>", menu)
+        self.assertIn(">My Information</a>", menu)
+        self.assertNotIn("Saved Jobs", menu)
+
+    def test_theme_follows_system_until_changed(self):
+        r = self.client.get(reverse("settings"))
+        self.assertContains(r, 'data-theme="system"')
+        self.client.post(reverse("save_appearance"), {"theme": "dark"})
+        r = self.client.get(reverse("settings"))
+        self.assertContains(r, 'data-theme="dark" data-bs-theme="dark"')
+        self.client.post(reverse("save_appearance"), {"theme": "purple"})  # not a choice
+        self.assertEqual(self.reload().theme, "dark")
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("login")), 'data-theme="system"')
+
+    def test_text_size(self):
+        self.client.post(reverse("save_appearance"), {"text_size": "larger"})
+        self.assertContains(self.client.get(reverse("settings")), 'data-text-size="larger"')
+
+    def test_default_filters_apply_to_new_searches_only(self):
+        self.client.post(reverse("save_default_filters"), {"job_types": ["internship"], "arrangements": ["remote"]})
+        self.assertEqual(self.reload().default_job_types, ["internship"])
+        search = reverse("jobfinder:search_jobs")
+        cleaned = self.client.get(search).context["form"].cleaned_data
+        self.assertEqual((cleaned["job_type"], cleaned["arrangement"]), (["internship"], ["remote"]))
+        cleaned = self.client.get(search, {"sort": "newest"}).context["form"].cleaned_data  # filters unticked
+        self.assertEqual((cleaned["job_type"], cleaned["arrangement"]), ([], []))
+
+    def test_change_password(self):
+        url = reverse("change_password")
+        r = self.client.post(url, {"old_password": "Glacier-406", "new_password1": "weak", "new_password2": "weak"})
+        self.assertContains(r, "Your password needs")
+        self.client.post(url, {"old_password": "Glacier-406", "new_password1": "Summit-9021",
+                               "new_password2": "Summit-9021"})
+        self.assertTrue(self.reload().check_password("Summit-9021"))
+        self.assertEqual(self.client.get(reverse("settings")).status_code, 200)  # still logged in
+
+    def test_delete_account_needs_the_password(self):
+        r = self.client.post(reverse("delete_account"), {"password": "wrong"})
+        self.assertContains(r, "password isn&#x27;t right")
+        self.assertTrue(get_user_model().objects.filter(username="monte").exists())
+        r = self.client.post(reverse("delete_account"), {"password": "Glacier-406"})
+        self.assertRedirects(r, reverse("jobfinder:home"))
+        self.assertFalse(get_user_model().objects.filter(username="monte").exists())
+
+    def test_edit_name_and_email_on_my_information(self):
+        page = reverse("jobfinder:user_information")
+        r = self.client.get(page)
+        self.assertContains(r, "Edit name &amp; email")
+        self.assertNotContains(r, "Company career sites")
+        self.assertNotContains(r, "Home location")
+        r = self.client.post(reverse("edit_profile"),
+                             {"first_name": "Montana", "last_name": "Grizzly", "email": "new@example.com"})
+        self.assertRedirects(r, page)
+        self.assertEqual((self.reload().first_name, self.user.email), ("Montana", "new@example.com"))
+        r = self.client.post(reverse("edit_profile"), {"first_name": "M", "last_name": "G", "email": "nope"})
+        self.assertContains(r, "valid email")
+        self.assertEqual(self.reload().email, "new@example.com")
+
+
+class NavbarNameTests(TestCase):
+    def test_menu_shows_the_capitalized_first_name(self):
+        User = get_user_model()
+        for first, username, shown in [("thomas", "tb06", "Thomas"), ("McKay", "mk", "McKay"), ("", "griz", "Griz")]:
+            user = User.objects.create_user(username=username, first_name=first)
+            self.assertEqual(user.display_name, shown)
+            self.client.force_login(user)
+            r = self.client.get(reverse("jobfinder:user_information"))
+            self.assertContains(r, f'aria-label="Account menu for {shown}"')
+            self.assertContains(r, f"<span>{shown} <i")
+
+
+
+class SignUpMessageTests(TestCase):
+    def test_says_the_account_was_made(self):
+        r = self.client.post(reverse("signup"), {
+            "username": "newperson", "first_name": "New", "last_name": "Person", "date_of_birth": "2000-01-01",
+            "email": "new@example.com", "password1": "Glacier-406", "password2": "Glacier-406",
+        }, follow=True)
+        self.assertContains(r, "Account created. Log in to get started.")
+        self.assertNotContains(r, "Username:")

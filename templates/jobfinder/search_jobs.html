@@ -7,7 +7,7 @@
 
 {% block hero %}
   {# White band under the navbar: search bar, then the Filters and Sort by buttons. #}
-  <section class="search-band">
+  <section class="search-band" data-nav-title="Search jobs">
   <div class="container">
   <h1 class="visually-hidden">Find a job</h1>
   <form method="get" id="search-form" data-loading data-suggestions-url="{% url 'jobfinder:search_suggestions' %}">
@@ -42,7 +42,7 @@
       </div>
     </div>
 
-    <div class="collapse {% if form.filter_count %}show{% endif %}" id="filterPanel">
+    <div class="collapse" id="filterPanel">
       <div class="filter-panel mt-3">
         <div class="row g-3">
           <div class="col-6 col-md-4 col-lg">

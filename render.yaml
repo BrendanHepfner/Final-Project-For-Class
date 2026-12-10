@@ -1,0 +1,18 @@
+# Render reads this file to set up the download website. See DEPLOY.md.
+services:
+  - type: web
+    name: um-job-helper
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-site.txt && python manage.py collectstatic --noinput --settings=django_project.settings_site
+    startCommand: gunicorn django_project.wsgi:application
+    envVars:
+      - key: DJANGO_SETTINGS_MODULE
+        value: django_project.settings_site
+      - key: SECRET_KEY
+        generateValue: true
+      - key: PYTHON_VERSION
+        value: 3.13.7
+      # The public GitHub repository that holds the downloads.
+      - key: DOWNLOAD_REPO
+        value: BrendanHepfner/Final-Project-For-Class

@@ -17,7 +17,7 @@
 {% block content %}
   <div class="row g-4">
     <aside class="col-lg-4">
-      <div class="card">
+      <div class="card" id="profile-card">
         <div class="card-body">
           <h2 class="h5">Profile</h2>
           <dl class="info-list">
@@ -30,22 +30,21 @@
             <dt>Email</dt>
             <dd>{{ user.email|default:"Not provided" }}</dd>
           </dl>
-        </div>
-      </div>
-
-      <div class="card mt-4" id="home-location">
-        <div class="card-body">
-          <h2 class="h5">Home location</h2>
-          <p class="text-body-secondary small">Job search starts here, so you don't have to type it every time.</p>
-          <form method="post" action="{% url 'jobfinder:save_home_location' %}">
-            {% csrf_token %}
-            <label class="form-label" for="{{ location_form.home_location.id_for_label }}">{{ location_form.home_location.label }}</label>
-            {{ location_form.home_location }}
-            {{ location_form.home_location.errors }}
-            <label class="form-label mt-3" for="{{ location_form.search_radius.id_for_label }}">{{ location_form.search_radius.label }}</label>
-            {{ location_form.search_radius }}
-            <button type="submit" class="btn btn-primary btn-sm mt-3">Save</button>
-          </form>
+          <details class="edit-profile"{% if editing %} open{% endif %}>
+            {# The button sits in the card's top corner; the form opens below the details. #}
+            <summary class="btn btn-outline-primary btn-sm" aria-label="Edit name &amp; email">Edit</summary>
+            <form method="post" action="{% url 'edit_profile' %}" class="edit-profile-form">
+              {% csrf_token %}
+              {% for field in profile_form %}
+                <div class="mb-3">
+                  <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                  {{ field }}
+                  {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+                </div>
+              {% endfor %}
+              <button type="submit" class="btn btn-primary btn-sm">Save</button>
+            </form>
+          </details>
         </div>
       </div>
     </aside>
@@ -87,53 +86,6 @@
         </div>
       </div>
 
-      {# ---------------------------------------------------------------- careers sites #}
-      <div class="card" id="company-sites">
-        <div class="card-body">
-          <h2 class="h5">Company career sites</h2>
-          <p class="text-body-secondary small">
-            Want jobs from a company we don't cover yet? Paste its careers page and we'll pull its
-            open postings into search for everyone. Works with sites run by Greenhouse, Lever,
-            Ashby, Workday and SmartRecruiters (most tech companies).
-          </p>
-
-          {% if company_sites %}
-            <ul class="row-list mb-3">
-              {% for site in company_sites %}
-                <li class="job-card">
-                  <span class="job-initial" aria-hidden="true">{{ site.board.name|first|upper }}</span>
-                  <div class="job-body">
-                    <span class="job-title">{{ site.board.name }}</span>
-                    <span class="d-block small text-body-secondary">
-                      {{ site.url }} &middot; {{ site.board.job_count }} open posting{{ site.board.job_count|pluralize }}
-                      {% if site.board.last_error %}<span class="text-danger">&middot; last update failed</span>{% endif %}
-                    </span>
-                    <span class="job-tags"><span class="pill">{{ site.board.get_ats_display }}</span></span>
-                  </div>
-                  <form method="post" action="{% url 'jobfinder:remove_company_site' site.pk %}" class="m-0 job-actions">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-sm btn-outline-danger">Remove</button>
-                  </form>
-                </li>
-              {% endfor %}
-            </ul>
-          {% endif %}
-
-          <form method="post" action="{% url 'jobfinder:add_company_site' %}">
-            {% csrf_token %}
-            <div class="row g-2 align-items-end">
-              <div class="col-md-9">
-                {{ site_form.url.label_tag }} {{ site_form.url }}
-                {% for error in site_form.url.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-              </div>
-              <div class="col-md-3">
-                <button type="submit" class="btn btn-primary w-100">Add site</button>
-              </div>
-            </div>
-            <div class="form-text">Finding the board and downloading its jobs can take a few seconds.</div>
-          </form>
-        </div>
-      </div>
     </div>
   </div>
 {% endblock %}

@@ -47,7 +47,14 @@
                 {% endfor %}
               </form>
             </div>
-            <a class="btn btn-sm btn-outline-danger" href="{% url 'jobfinder:application_delete' app.pk %}">Remove</a>
+            <div class="dropdown">
+              <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="dropdown" aria-expanded="false">Remove</button>
+              <form class="dropdown-menu dropdown-menu-end p-3 remove-confirm" method="post" action="{% url 'jobfinder:application_delete' app.pk %}">
+                {% csrf_token %}
+                <p class="small mb-2">Remove this job from your list?</p>
+                <button type="submit" class="btn btn-sm btn-danger w-100">Yes, remove</button>
+              </form>
+            </div>
           </div>
         </div>
       {% endfor %}

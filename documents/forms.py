@@ -4,7 +4,15 @@ from django.conf import settings
 from .parsing import ALLOWED_EXTENSIONS
 
 
-class ResumeUploadForm(forms.Form):
+class _PlainLabels(forms.Form):
+    """Field names without a colon after them, like the rest of the site."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("label_suffix", "")
+        super().__init__(*args, **kwargs)
+
+
+class ResumeUploadForm(_PlainLabels):
     document = forms.FileField(
         label="Resume file",
         help_text=f"PDF, DOCX or TXT, up to {settings.RESUME_MAX_BYTES // (1024 * 1024)} MB.",
@@ -16,7 +24,7 @@ class ResumeUploadForm(forms.Form):
     )
 
 
-class ResumeEditForm(forms.Form):
+class ResumeEditForm(_PlainLabels):
     """Fix what the parser got wrong. These are the parts the pairing score uses."""
 
     name = forms.CharField(max_length=200, widget=forms.TextInput(attrs={"class": "form-control"}))

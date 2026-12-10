@@ -1,9 +1,21 @@
 {% load assets %}{% load static %}
 
 <!DOCTYPE html>
-<html lang="en">
+{# data-theme is the setting (system / light / dark); data-bs-theme is the look in use. #}
+<html lang="en" data-theme="{{ theme }}" data-bs-theme="{% if theme == 'dark' %}dark{% else %}light{% endif %}" data-text-size="{{ text_size }}">
 <head>
   <meta charset="utf-8">
+  <script>
+    // "System": follow the computer's light / dark setting, before anything is drawn.
+    (function () {
+      const root = document.documentElement;
+      if (root.dataset.theme !== "system") return;
+      const dark = window.matchMedia("(prefers-color-scheme: dark)");
+      const apply = () => root.setAttribute("data-bs-theme", dark.matches ? "dark" : "light");
+      apply();
+      dark.addEventListener("change", apply);
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {# Libraries live in static/vendor/ (not on a CDN), so pages load fast and work offline. #}
   <link rel="preload" href="{% static 'vendor/source-sans-3-v20/latin.woff2' %}" as="font" type="font/woff2" crossorigin>
@@ -34,16 +46,16 @@
       {% with page=request.resolver_match.url_name %}
       <nav class="d-flex align-items-center" aria-label="Main">
         <a class="nav-item-x {% if page == 'home' %}active{% endif %}" href="{% url 'jobfinder:home' %}"><i class="bi bi-house-door"></i>Home</a>
-        <a class="nav-item-x {% if page == 'search_jobs' or page == 'job_detail' %}active{% endif %}" href="{% url 'jobfinder:search_jobs' %}"><i class="bi bi-search"></i>Search jobs</a>
+        <a class="nav-item-x {% if page == 'search_jobs' or page == 'job_detail' and not from_saved %}active{% endif %}" href="{% url 'jobfinder:search_jobs' %}"><i class="bi bi-search"></i>Search jobs</a>
         {% if user.is_authenticated %}
-          <a class="nav-item-x {% if page in 'tracker application_status application_delete' %}active{% endif %}" href="{% url 'jobfinder:tracker' %}"><i class="bi bi-bookmark"></i>Saved Jobs</a>
+          <a class="nav-item-x {% if page in 'tracker application_status application_delete' or from_saved %}active{% endif %}" href="{% url 'jobfinder:tracker' %}"><i class="bi bi-bookmark"></i>Saved Jobs</a>
           <div class="dropdown">
-            <button class="nav-item-x {% if page == 'user_information' %}active{% endif %}" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu for {{ user.username }}">
-              <i class="bi bi-person-circle"></i><span>{{ user.username }} <i class="bi bi-caret-down-fill nav-caret"></i></span>
+            <button class="nav-item-x {% if page == 'user_information' or page == 'settings' %}active{% endif %}" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu for {{ user.display_name }}">
+              <i class="bi bi-person-circle"></i><span>{{ user.display_name }} <i class="bi bi-caret-down-fill nav-caret"></i></span>
             </button>
             <ul class="dropdown-menu dropdown-menu-end">
               <li><a class="dropdown-item" href="{% url 'jobfinder:user_information' %}">My Information</a></li>
-              <li><a class="dropdown-item" href="{% url 'jobfinder:tracker' %}">Saved Jobs</a></li>
+              <li><a class="dropdown-item" href="{% url 'settings' %}">Settings</a></li>
               <li><hr class="dropdown-divider"></li>
               <li>
                 <form method="post" action="{% url 'logout' %}" class="m-0">
@@ -118,6 +130,7 @@
 
   <script src="{% static 'vendor/bootstrap-5.3.3/bootstrap.bundle.min.js' %}"></script>
   {% block scripts %}{% endblock %}
+  <script src="{% asset 'js/scroll-header.js' %}"></script>
   <script src="{% asset 'js/prefetch.js' %}"></script>
   <script src="{% asset 'js/save-jobs.js' %}"></script>
   <script>

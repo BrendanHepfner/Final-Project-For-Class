@@ -14,6 +14,7 @@
   --um-maroon-deep: #4E1029;   /* pressed buttons */
   --um-blush: #F6EDF1;         /* pale maroon for soft highlights */
   --um-silver: #C9CBCE;        /* briefcase grey, from the logo */
+  --surface: #fff;             /* cards, boxes and menus (dark mode changes it: section 15) */
   --page: #F5F3F4;             /* page background */
   --line: #E3DCDF;             /* hairline borders */
   --hover: #FAF6F7;            /* light hover background */
@@ -107,7 +108,7 @@ h1, h2, h3, h4, h5, h6 { font-weight: 600; letter-spacing: -.01em; }
 .home-banner .home-intro { font-size: 1.25rem; max-width: 34rem; margin: 1rem 0 0; }
 .home-banner .btn { padding: .65rem 1.6rem; }
 .home-section { padding: 3.5rem 0; }
-.home-white { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.home-white { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .home-title { font-size: 2rem; font-weight: 700; margin-bottom: 1.5rem; }
 .home-mission h2 { font-size: 1rem; font-weight: 700; color: var(--um-maroon); margin-bottom: .75rem; }
 .home-mission p { font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.4; max-width: 46rem; margin: 0; }
@@ -146,7 +147,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 
 /* ---------- 7. Search bar ----------
    One white box with two fields (what + where) and the Find jobs button, like Indeed. */
-.search-bar { display: flex; flex-wrap: wrap; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 2px 6px rgba(31, 26, 28, .06); }
+.search-bar { display: flex; flex-wrap: wrap; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 2px 6px rgba(31, 26, 28, .06); }
 .search-bar:focus-within { border-color: var(--um-maroon); box-shadow: 0 0 0 3px rgba(112, 25, 61, .15); }
 .search-field { flex: 1 1 220px; display: flex; align-items: center; gap: .55rem; margin: 0; padding: 0 1rem; font-weight: 400; }
 .search-field + .search-field { border-left: 1px solid var(--line); }
@@ -178,7 +179,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 
 .job-card {
   position: relative; display: flex; align-items: center; gap: 1rem; padding: 1rem 1.1rem;
-  background: #fff; color: var(--ink); text-decoration: none;
+  background: var(--surface); color: var(--ink); text-decoration: none;
   border: 1px solid var(--line); border-radius: var(--radius);
   transition: box-shadow .15s, border-color .15s;
 }
@@ -220,7 +221,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   .split.is-open { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1rem; align-items: start; }
   .split.is-open .split-panel {
     display: block; position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto;
-    background: #fff; border: 2px solid var(--um-maroon); border-radius: 12px; transition: opacity .1s;
+    background: var(--surface); border: 2px solid var(--um-maroon); border-radius: 12px; transition: opacity .1s;
   }
   .split-panel[aria-busy="true"] { opacity: .6; }
   /* the card being shown: a maroon outline */
@@ -239,7 +240,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
 /* ---------- 9. Search page band ----------
    White strip under the navbar holding the search bar, Filters and Sort by. */
 .search-band { background: #fff; border-bottom: 1px solid var(--line); padding: 1.25rem 0; }
-.filter-panel { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.5rem; }
+.filter-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem 1.5rem; }
 .filter-panel .form-label { font-size: .85rem; margin-bottom: .45rem; }
 .filter-actions { display: flex; gap: .5rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 
@@ -305,7 +306,7 @@ body.page-search { overflow-x: clip; }   /* the full-width bar never adds a side
 .save-form { margin: 0; }
 .save-btn, .save-form { position: relative; z-index: 2; flex: 0 0 auto; }
 .save-btn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
-  background: #fff; color: var(--muted); font-size: 1.1rem; text-decoration: none; transition: background-color .15s, color .15s, border-color .15s; }
+  background: var(--surface); color: var(--muted); font-size: 1.1rem; text-decoration: none; transition: background-color .15s, color .15s, border-color .15s; }
 .save-btn:hover { color: var(--um-maroon); border-color: var(--um-maroon); background: var(--um-blush); }
 .save-btn.is-saved { color: var(--um-maroon); border-color: var(--um-blush); background: var(--um-blush); }
 .save-btn.is-saved:hover { color: var(--um-maroon-deep); border-color: var(--um-maroon); }
@@ -321,7 +322,7 @@ body.page-search { overflow-x: clip; }   /* the full-width bar never adds a side
 .select-menu { position: relative; }
 .select-menu-button {
   display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%;
-  padding: .45rem .8rem; background: #fff; color: var(--ink); text-align: left; font: inherit;
+  padding: .45rem .8rem; background: var(--surface); color: var(--ink); text-align: left; font: inherit;
   border: 1px solid var(--line); border-radius: 8px; transition: border-color .15s, box-shadow .15s;
 }
 .select-menu-button::after { content: "\F282"; font-family: "bootstrap-icons"; font-size: .75rem; color: var(--muted); transition: transform .15s; }  /* chevron-down */
@@ -378,12 +379,98 @@ body.page-search { overflow-x: clip; }   /* the full-width bar never adds a side
 .page-banner.auth-banner { padding: 2rem 0 5rem; text-align: center; }
 .auth-main { position: relative; margin-top: -3.5rem; }
 .container.mt-3 + .auth-main { margin-top: 0; }   /* a message sits between: don't cover it */
-.auth-main .card { margin: 0 auto; background: #fff; box-shadow: 0 12px 32px rgba(31, 26, 28, .14); }
+.auth-main .card { margin: 0 auto; background: var(--surface); box-shadow: 0 12px 32px rgba(31, 26, 28, .14); }
 .auth-main .signup-card { max-width: 600px; }
 /* the password checklist: grey until a rule is met, then green */
 .password-rules { list-style: none; margin: .6rem 0 0; padding: 0; font-size: .88rem; color: var(--muted); }
 .password-rules li { display: flex; align-items: center; gap: .45rem; }
 .password-rules li.met { color: #1E6B41; font-weight: 600; }
+
+/* ---------- Settings page (templates/accounts/settings.html) ----------
+   Grouped rows; click one to open it. */
+.settings { max-width: 620px; margin: 0 auto; }
+.settings-group { font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 1.4rem .35rem .5rem; }
+.settings-group:first-child { margin-top: 0; }
+.settings-rows { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, .04); }
+.setting + .setting { border-top: 1px solid var(--line); }
+.setting { scroll-margin-top: 90px; }
+.setting summary { display: flex; align-items: center; gap: .9rem; padding: .85rem 1.1rem; list-style: none; cursor: pointer; }
+.setting summary::-webkit-details-marker { display: none; }
+.setting summary:hover { background: var(--um-blush); }
+.setting summary::after { content: "\F282"; font-family: "bootstrap-icons"; color: var(--muted); transition: transform .2s; }  /* chevron-down */
+.setting[open] summary::after { transform: rotate(180deg); }
+.setting-icon { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: var(--um-blush); color: var(--um-maroon); font-size: 1.1rem; }
+.setting summary:hover .setting-icon { background: var(--surface); }
+.setting-name { flex: 1; font-weight: 700; line-height: 1.25; }
+.setting-name small { display: block; font-weight: 400; color: var(--muted); }
+.setting-now { color: var(--muted); font-size: .9rem; text-align: right; }
+.setting-body { padding: .5rem 1.1rem 1.2rem; }
+.setting-body fieldset { margin: 0; }
+.setting-sub { float: none; font-size: .9rem; font-weight: 700; margin: .8rem 0 .45rem; }
+.setting-actions { display: flex; justify-content: flex-end; margin-top: .9rem; }
+
+/* theme and text size: big buttons side by side */
+.choice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin: 0; }
+.choice { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: .4rem; padding: .55rem; background: none; color: inherit; border: 2px solid var(--line); border-radius: 12px; font-weight: 600; }
+.choice:hover { border-color: var(--um-maroon); }
+.choice.on { border-color: var(--um-maroon); background: var(--um-blush); }
+/* little pictures of each theme */
+.theme-picture { position: relative; width: 100%; height: 62px; border-radius: 8px; overflow: hidden; border: 1px solid #CFC6CA; }
+.theme-picture::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 16px; background: #70193D; }
+.theme-picture::after { content: ""; position: absolute; left: 10px; right: 10px; top: 27px; height: 9px; border-radius: 4px; background: rgba(128, 128, 128, .55); box-shadow: 0 15px 0 rgba(128, 128, 128, .35); }
+.theme-picture-light { background: #F5F3F4; }
+.theme-picture-dark { background: #201E21; }
+.theme-picture-system { background: linear-gradient(105deg, #F5F3F4 50%, #201E21 50%); }
+.size-sample { font-weight: 700; line-height: 1.2; }
+.size-sample-normal { font-size: 1.1rem; }
+.size-sample-large { font-size: 1.45rem; }
+.size-sample-larger { font-size: 1.8rem; }
+
+/* text boxes with an icon inside */
+.icon-field { position: relative; margin-bottom: .6rem; }
+.icon-field > i { position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.icon-field .form-control { width: 100%; padding: .65rem 2.8rem .65rem 2.6rem; border-radius: 10px; }
+.show-password { position: absolute; right: .35rem; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); padding: .35rem .5rem; }
+.password-rules-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .25rem; margin: 0 0 .7rem; }
+.setting-body .errorlist { margin: -.2rem 0 .6rem; font-size: .88rem; }
+
+/* tap-to-select buttons (the real radio / checkbox is hidden by Bootstrap's .btn-check) */
+.chips { display: flex; flex-wrap: wrap; gap: .45rem; }
+.chip { border: 1px solid var(--line); border-radius: 30px; padding: .4rem .95rem; cursor: pointer; font-weight: 600; user-select: none; }
+.chip:hover { border-color: var(--um-maroon); }
+.btn-check:checked + .chip { background: var(--um-maroon); border-color: var(--um-maroon); color: #fff; }
+.btn-check[type="checkbox"]:checked + .chip::before { content: "\2713  "; white-space: pre; }
+.btn-check:focus-visible + .chip { outline: 2px solid var(--um-maroon); outline-offset: 2px; }
+
+/* company sites */
+.setting-explain { background: var(--um-blush); border-radius: 12px; padding: .85rem 1rem; margin-bottom: .8rem; font-size: .93rem; }
+.setting-explain p { margin-bottom: .5rem; }
+.setting-explain ol { margin-bottom: .5rem; padding-left: 1.2rem; }
+.setting-explain .setting-small { margin: 0; color: var(--muted); font-size: .85rem; }
+.add-row { display: flex; gap: .5rem; margin: 0; }
+.add-row .icon-field { flex: 1; margin: 0; }
+.site-item { display: flex; align-items: center; gap: .7rem; padding: .55rem .75rem; margin-top: .6rem; border: 1px solid var(--line); border-radius: 10px; }
+.site-item small { display: block; color: var(--muted); }
+.site-item form { margin: 0 0 0 auto; }
+.site-remove { border: 0; background: none; color: var(--muted); padding: .35rem .5rem; }
+.site-remove:hover { color: var(--bs-danger); }
+
+/* delete account */
+.setting-danger .setting-icon, .setting-danger .setting-name { color: var(--bs-danger); }
+.setting-danger .setting-name small { color: var(--muted); }
+.danger-box { border: 1px solid var(--bs-danger); border-radius: 12px; padding: .9rem 1rem; }
+.danger-box p i { color: var(--bs-danger); margin-right: .35rem; }
+
+/* My Information: "Edit" sits top right of the Profile card (like "Upload a resume" on the
+   Resumes card) and opens the name and email form under the details. */
+.edit-profile summary { position: absolute; top: .85rem; right: 1rem; list-style: none; }
+.edit-profile summary::-webkit-details-marker { display: none; }
+.edit-profile[open] summary { background: var(--um-blush); }
+.edit-profile-form { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+
+/* Text size setting: everything is sized in rem, so changing the base scales it all */
+html[data-text-size="large"] { font-size: 112.5%; }
+html[data-text-size="larger"] { font-size: 125%; }
 
 /* ---------- 14. Phones (screens under 576px wide) ----------
    Everything above already stacks on its own (Bootstrap's grid); these fix the
@@ -433,8 +520,8 @@ body.page-search { overflow-x: clip; }   /* the full-width bar never adds a side
   flex: 0 0 auto; width: 52px; height: 52px; border-radius: 50%;
   display: grid; place-items: center; font-weight: 700; font-size: 1.05rem; color: var(--c);
   background:
-    radial-gradient(closest-side, #fff 78%, transparent 80% 100%),
-    conic-gradient(var(--c) calc(var(--p) * 1%), #E3DCDF 0);
+    radial-gradient(closest-side, var(--surface) 78%, transparent 80% 100%),
+    conic-gradient(var(--c) calc(var(--p) * 1%), var(--line) 0);
 }
 .match-score.great { --c: #198754; }
 .match-score.good { --c: #70193D; }
@@ -442,7 +529,7 @@ body.page-search { overflow-x: clip; }   /* the full-width bar never adds a side
 .match-score.poor { --c: #DC3545; }
 .match-bars { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .match-bars > span { display: inline-flex; align-items: center; gap: .4rem; }
-.match-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: #E3DCDF; overflow: hidden; }
+.match-bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .match-bar > span { display: block; height: 100%; background: #70193D; }
 
 /* Clickable skill chips (templates/jobfinder/_skill_chip.html, static/js/skill-chips.js).
@@ -464,3 +551,128 @@ body.page-search { overflow-x: clip; }   /* the full-width bar never adds a side
 #results { transition: opacity .1s; }
 #results[aria-busy="true"] { opacity: .6; }
 #results h2:focus { outline: none; }
+
+/* ---------- 15. Dark mode (charcoal) ----------
+   templates/base.html puts data-bs-theme="dark" on <html>, from the Appearance setting or,
+   on "System", the computer's own setting. Bootstrap's parts follow it; this changes ours.
+   The maroon that works as a background is too dim as text on charcoal, so text,
+   outlines and icons use a soft pink there. */
+[data-bs-theme="dark"] {
+  --page: #141315;
+  --surface: #201E21;
+  --line: #37333A;
+  --hover: #2A272B;
+  --ink: #EDEAEC;
+  --muted: #A9A2A6;
+  --um-blush: #3A2330;
+  --accent: #E7A3BF;
+  --bs-body-color: var(--ink);
+  --bs-body-bg: var(--page);
+  --bs-secondary-color: var(--muted);
+  --bs-border-color: var(--line);
+  --bs-link-color: #E7A3BF;
+  --bs-link-color-rgb: 231, 163, 191;
+  --bs-link-hover-color: #F4C4D8;
+  --bs-link-hover-color-rgb: 244, 196, 216;
+  color-scheme: dark;
+}
+[data-bs-theme="dark"] .site-nav,
+[data-bs-theme="dark"] .page-banner,
+[data-bs-theme="dark"] .search-band { background: #4E1730; }
+[data-bs-theme="dark"] .card { --bs-card-bg: var(--surface); }
+[data-bs-theme="dark"] .dropdown-menu { --bs-dropdown-bg: var(--surface); --bs-dropdown-color: var(--ink); --bs-dropdown-link-color: var(--ink); }
+[data-bs-theme="dark"] .form-control, [data-bs-theme="dark"] .form-select { background-color: #171619; }
+[data-bs-theme="dark"] .search-bar .form-control { background-color: transparent; }
+
+[data-bs-theme="dark"] .btn-primary {
+  --bs-btn-bg: #8E2A55; --bs-btn-border-color: #8E2A55;
+  --bs-btn-hover-bg: #A53464; --bs-btn-hover-border-color: #A53464;
+  --bs-btn-active-bg: #7A2349; --bs-btn-active-border-color: #7A2349;
+  --bs-btn-disabled-bg: #8E2A55; --bs-btn-disabled-border-color: #8E2A55;
+}
+[data-bs-theme="dark"] .btn-outline-primary, [data-bs-theme="dark"] .btn-outline-secondary {
+  --bs-btn-color: var(--accent); --bs-btn-border-color: var(--accent);
+  --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--um-blush); --bs-btn-hover-border-color: var(--accent);
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--um-blush); --bs-btn-active-border-color: var(--accent);
+}
+[data-bs-theme="dark"] .search-toolbar .btn-outline-primary {
+  --bs-btn-color: #fff; --bs-btn-border-color: rgba(255, 255, 255, .6); --bs-btn-hover-color: #4E1730; --bs-btn-hover-bg: #fff;
+}
+
+[data-bs-theme="dark"] .text-link,
+[data-bs-theme="dark"] .home-mission h2,
+[data-bs-theme="dark"] .home-faq summary::after,
+[data-bs-theme="dark"] .job-distance,
+[data-bs-theme="dark"] .job-initial,
+[data-bs-theme="dark"] .pill-match,
+[data-bs-theme="dark"] .match-details > summary,
+[data-bs-theme="dark"] .setting-icon,
+[data-bs-theme="dark"] .save-btn:hover,
+[data-bs-theme="dark"] .save-btn.is-saved { color: var(--accent); }
+[data-bs-theme="dark"] .home-feature { border-top-color: var(--accent); }
+[data-bs-theme="dark"] .split.is-open .split-panel,
+[data-bs-theme="dark"] .choice.on,
+[data-bs-theme="dark"] .choice:hover,
+[data-bs-theme="dark"] .chip:hover,
+[data-bs-theme="dark"] .save-btn:hover { border-color: var(--accent); }
+[data-bs-theme="dark"] .list-group .job-card.is-selected { border-color: var(--accent) !important; }
+[data-bs-theme="dark"] .job-card:hover { border-color: #55505A !important; }
+[data-bs-theme="dark"] .refresh-track span,
+[data-bs-theme="dark"] .match-bar > span { background: var(--accent); }
+[data-bs-theme="dark"] .btn-check:checked + .chip { background: #8E2A55; border-color: #8E2A55; }
+[data-bs-theme="dark"] .dropdown-item.active { background-color: #8E2A55; color: #fff; }
+[data-bs-theme="dark"] .suggestion-menu .dropdown-item:hover:not(.active),
+[data-bs-theme="dark"] #sort-menu .dropdown-item:hover:not(.active),
+[data-bs-theme="dark"] .select-menu-list .dropdown-item:hover:not(.active) { color: #fff; }
+
+[data-bs-theme="dark"] .pill { background: #2F2C31; color: var(--muted); }
+[data-bs-theme="dark"] .pill-match { background: var(--um-blush); color: var(--accent); }
+[data-bs-theme="dark"] .pill-urgent { background: #4A3213; color: #FFCF8F; }
+[data-bs-theme="dark"] .pill-pay { background: #163325; color: #8FD9AE; }
+[data-bs-theme="dark"] .page-banner .pill { background: rgba(255, 255, 255, .14); color: #fff; }
+[data-bs-theme="dark"] .password-rules li.met { color: #6FCF97; }
+
+[data-bs-theme="dark"] .site-footer { background: #1A191C; border-color: var(--line); color: var(--muted); }
+[data-bs-theme="dark"] .footer-columns h2 { color: var(--ink); }
+[data-bs-theme="dark"] .site-footer a { color: #BDB7BB; }
+[data-bs-theme="dark"] .site-footer a:hover { color: #fff; }
+[data-bs-theme="dark"] .footer-legal, [data-bs-theme="dark"] .footer-legal-links a + a { border-color: var(--line); }
+[data-bs-theme="dark"] .chip, [data-bs-theme="dark"] .choice { border-color: #5C5661; }
+[data-bs-theme="dark"] .choice.on, [data-bs-theme="dark"] .choice:hover, [data-bs-theme="dark"] .chip:hover { border-color: var(--accent); }
+
+/* Profile card: narrower label column, and a long email wraps instead of spilling out */
+#profile-card .info-list { grid-template-columns: max-content minmax(0, 1fr); column-gap: .75rem; align-items: baseline; }
+#profile-card .info-list dd { overflow-wrap: anywhere; font-size: .92rem; }
+@media (max-width: 575.98px) { #profile-card .info-list { grid-template-columns: 1fr; } }
+
+/* Resume match in the details panel (templates/jobfinder/_job_fit.html):
+   a score circle, then skills you have (green, check) and missing (dashed, plus). */
+.match-top { display: flex; align-items: center; gap: 1rem; }
+.match-ring { --ring: var(--um-maroon); flex: 0 0 auto; width: 84px; height: 84px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(closest-side, var(--surface) 76%, transparent 78%), conic-gradient(var(--ring) calc(var(--p) * 1%), var(--line) 0); }
+.match-ring span { font-size: 1.4rem; font-weight: 700; }
+.match-word { display: block; font-size: 1.15rem; }
+.match-group { font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 1rem 0 .45rem; }
+.match-skills { display: flex; flex-wrap: wrap; gap: .4rem; }
+.match-skill { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .8rem; border-radius: 30px; font-weight: 600; font-size: .92rem; }
+.match-skill::before { font-family: "bootstrap-icons"; font-weight: 400; }
+.match-skill.have { background: #E8F5EE; color: #1E7A4A; border: 1px solid transparent; }
+.match-skill.have::before { content: "\F633"; }       /* check */
+.match-skill.missing { background: none; color: var(--ink); border: 1px dashed var(--muted); }
+.match-skill.missing::before { content: "\F64D"; }    /* plus */
+[data-bs-theme="dark"] .match-ring { --ring: var(--accent); }
+[data-bs-theme="dark"] .match-skill.have { background: #163325; color: #7FD7A6; }
+
+/* Scrolling: the header folds into the navbar (static/js/scroll-header.js). Both are the same
+   maroon; the 1px overlap stops a hairline showing between them. */
+.page-banner, .search-band { margin-top: -1px; }
+/* even a short page can be scrolled far enough to fold the header away completely */
+.page-banner ~ main, .search-band ~ main { min-height: calc(100vh - 4rem); }
+.brand-swap { position: relative; }
+.brand-swap > span { display: block; }
+.brand-swap > .page-name { position: absolute; left: 0; top: 0; opacity: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; margin-top: -.1em; }
+[data-bs-theme="dark"] .text-bg-light { background-color: var(--um-blush) !important; color: var(--ink) !important; }
+[data-bs-theme="dark"] .page-banner .pill.pill-urgent { background: #FFE2B8; color: #6B3A0C; }
+
+.min-w-0 { min-width: 0; overflow-wrap: anywhere; }   /* a long job title wraps beside its icon */
+.remove-confirm { min-width: 15rem; }                 /* Saved Jobs: "Remove this job?" */
