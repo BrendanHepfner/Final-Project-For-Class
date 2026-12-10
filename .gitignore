@@ -15,3 +15,6 @@ media/
 build/
 dist/
 *.spec
+
+# Semantic matching model (jobfinder/matching/semantic.py). Downloaded by refresh_jobs.
+models/

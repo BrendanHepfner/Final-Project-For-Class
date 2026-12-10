@@ -203,7 +203,8 @@ class FullTextTests(TestCase):
             cursor.execute("INSERT INTO jobfinder_fts(jobfinder_fts, rank) VALUES ('integrity-check', 1)")
 
     def test_card_queries_do_not_load_long_text(self):
-        with self.assertNumQueries(2) as queries:
+        # COUNT(*), this page's ids, this page's cards.
+        with self.assertNumQueries(3) as queries:
             self.client.get(reverse("jobfinder:search_jobs"))
         self.assertFalse([q["sql"] for q in queries if '"description"' in q["sql"] or "raw_data" in q["sql"]])
 
@@ -310,11 +311,18 @@ class SearchViewTests(TestCase):
                 mock.patch("subprocess.Popen") as popen:
             popen.return_value.poll.return_value = None  # running
             self.assertTrue(self.client.get(url).context["refreshing"])
-            self.assertTrue(self.client.get(url).context["refreshing"])
+            r = self.client.get(url)
+            self.assertTrue(r.context["refreshing"])
+            # The page asks how the refresh is going, and is told when it's done.
+            updates = self.client.get(r.context["updates_url"]).json()
+            self.assertEqual((updates["running"], updates["refreshing"], updates["refreshed"]), (True, True, False))
+            self.assertEqual(updates["postings"], 2)
             popen.assert_called_once()
             self.assertEqual(popen.call_args.args[0][-1], "refresh_jobs")
             self.assertEqual(popen.call_args.kwargs["env"]["UMJOBHELPER_PARENT_PID"], str(os.getpid()))
             popen.return_value.poll.return_value = 1  # failed: not started again right away
+            updates = self.client.get(r.context["updates_url"]).json()
+            self.assertEqual((updates["running"], updates["refreshing"], updates["refreshed"]), (False, False, True))
             self.assertFalse(self.client.get(url).context["refreshing"])
             popen.assert_called_once()
             scraper.refresh._started -= timedelta(minutes=scraper.refresh.RESTART_MINUTES)
