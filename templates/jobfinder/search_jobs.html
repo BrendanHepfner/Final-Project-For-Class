@@ -88,6 +88,38 @@
     {# Autofill menus for the title and location boxes are added by static/js/search-suggestions.js. #}
   </form>
 
+  {% if location_form %}
+    {# The user's default location (jobfinder/location.py) and a quick way to change it. #}
+    <div class="location-bar small mt-2">
+      <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
+      {% if user.default_location %}
+        Your location: <strong>{{ user.default_location }}</strong>
+        <span>&middot; {% if user.location_weight == "off" %}not used in results{% else %}{{ user.get_location_weight_display }}{% endif %}</span>
+      {% else %}
+        Set your location to see nearby jobs first.
+      {% endif %}
+      <button class="btn btn-link btn-sm p-0 align-baseline" type="button" data-bs-toggle="collapse" data-bs-target="#locationPanel" aria-expanded="false" aria-controls="locationPanel">{% if user.default_location %}Change{% else %}Set location{% endif %}</button>
+    </div>
+    <div class="collapse" id="locationPanel">
+      <form method="post" action="{% url 'jobfinder:update_search_location' %}" class="filter-panel mt-2" data-location-form>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-5">{{ location_form.default_location.label_tag }} {{ location_form.default_location }}</div>
+          <div class="col-md-5">{{ location_form.location_weight.label_tag }} {{ location_form.location_weight }}</div>
+          <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100">Save</button></div>
+        </div>
+        <div class="form-text">Used when the location box above is empty. Typing a location there searches only that place.</div>
+      </form>
+    </div>
+    <script>
+      // Results change without reloading (search-results.js), so come back to the search shown now.
+      document.querySelector("[data-location-form]").addEventListener("submit", (event) => {
+        event.target.elements.next.value = location.pathname + location.search;
+      });
+    </script>
+  {% endif %}
+
   <script>
     // Sort by: the styled menu mirrors the hidden <select>. Picking an item sets the
     // <select> and searches again right away (no Apply button needed).
@@ -164,6 +196,7 @@
   {% with total=page_obj.paginator.count %}
     <h2 class="h5 mb-3">{{ total }} posting{{ total|pluralize }}
       {% if resume %}<span class="fs-6 fw-normal text-body-secondary">&middot; match scores for <a href="{{ resume.get_absolute_url }}">{{ resume.name }}</a></span>{% endif %}
+      {% if near %}<span class="fs-6 fw-normal text-body-secondary">&middot; {{ near.summary }}</span>{% endif %}
     </h2>
     {% if resume and total %}<p class="small text-body-secondary mt-n2">Open "Why … match" on a job to see its scores. Click a skill there to add it to your skills or remove it.</p>{% endif %}
   {% endwith %}

@@ -906,3 +906,510 @@ class SqliteSettingsTests(TestCase):
             self.assertIn("WAL", sqlite_init_command(r"C:\Users\me\OneDrive-old"))
             self.assertNotIn("WAL", sqlite_init_command(r"C:\Users\me\OneDrive\code"))
             self.assertNotIn("WAL", sqlite_init_command(r"\\server\share\code"))
+
+
+# ---------------------------------------------------------------- default location (location.py)
+#
+# Behavior these tests hold the feature to:
+#   R1  With a default location and weight "high", search lists jobs in the user's city first,
+#       then elsewhere in their state, then the rest, keeping the chosen order within each group.
+#   R2  "low" / "medium" move a city job up 10 / 50 places and a state job half as far; when
+#       sorted by best match they add 5 / 15 match points instead. No job is dropped.
+#   R3  Weight "off", no location, a logged-out visitor, or a location typed in the search box
+#       leave the order alone (the typed location filters, as before).
+#   R4  Location and weight can be set at signup (optional; default "" and "high") and changed
+#       from the profile or search page (POST, logged in); bad input changes nothing.
+#   R5  Result cards say "Near you" for the city and "In <State>" for the state.
+#   R6  Matching is by whole words; a state abbreviation only in capitals; no location never matches.
+
+from django.contrib.auth.models import AnonymousUser  # noqa: E402
+from django.test import SimpleTestCase  # noqa: E402
+
+from accounts.models import LocationWeight  # noqa: E402
+
+from .location import CITY, STATE, Nearby, parse  # noqa: E402
+
+
+class LocationParsingTests(SimpleTestCase):
+    """R6: reading a typed location and matching postings to it."""
+
+    def test_parse_splits_city_and_state_when_both_are_given(self):
+        # Act / Assert
+        self.assertEqual(parse("Missoula, MT"), ("Missoula", "MT"))
+        self.assertEqual(parse(" missoula ,  montana "), ("missoula", "MT"))
+        self.assertEqual(parse("Boulder, CO 80302"), ("Boulder", "CO"))
+        self.assertEqual(parse("New York, New York"), ("New York", "NY"))
+
+    def test_parse_returns_only_one_part_when_only_one_is_given(self):
+        # Act / Assert
+        self.assertEqual(parse("Montana"), ("", "MT"))
+        self.assertEqual(parse("MT"), ("", "MT"))
+        self.assertEqual(parse("Missoula"), ("Missoula", ""))
+
+    def test_parse_returns_empty_parts_when_location_is_empty(self):
+        # Act / Assert
+        for empty in ("", "   ", " , , "):
+            self.assertEqual(parse(empty), ("", ""))
+
+    def test_rank_is_city_when_posting_names_the_city(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.HIGH)
+
+        # Act / Assert
+        self.assertEqual(near.rank("Missoula, MT"), CITY)
+        self.assertEqual(near.rank("MISSOULA, Montana, United States"), CITY)
+
+    def test_rank_is_state_when_posting_is_elsewhere_in_the_state(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.HIGH)
+
+        # Act / Assert
+        self.assertEqual(near.rank("Helena, MT"), STATE)
+        self.assertEqual(near.rank("Bozeman, Montana (Hybrid)"), STATE)
+        self.assertEqual(near.rank("Denver, CO"), 0)
+
+    def test_rank_is_zero_when_posting_has_no_location(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.HIGH)
+
+        # Act / Assert
+        self.assertEqual(near.rank(""), 0)
+        self.assertEqual(near.rank(None), 0)
+
+    def test_rank_ignores_state_name_when_it_is_inside_another_word(self):
+        # Arrange
+        near = Nearby("Wichita, KS", LocationWeight.HIGH)
+
+        # Act
+        rank = near.rank("Little Rock, Arkansas")
+
+        # Assert
+        self.assertEqual(rank, 0)
+
+    def test_rank_ignores_lowercase_words_when_they_spell_an_abbreviation(self):
+        # Arrange
+        near = Nearby("Portland, OR", LocationWeight.HIGH)
+
+        # Act / Assert
+        self.assertEqual(near.rank("Remote in US or Canada"), 0)
+        self.assertEqual(near.rank("Salem, OR"), STATE)
+        self.assertEqual(near.rank("Salem, Oregon"), STATE)
+
+
+class LocationReorderTests(SimpleTestCase):
+    """R1, R2: how far nearby postings move in a list that is already in the chosen order."""
+
+    def setUp(self):
+        self.ids = list(range(40))
+        self.not_near = {pk: 0 for pk in self.ids}
+
+    def test_groups_city_then_state_then_rest_when_weight_is_high(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.HIGH)
+        ranks = {1: 0, 2: STATE, 3: CITY, 4: 0, 5: CITY}
+
+        # Act
+        result = near.reorder([1, 2, 3, 4, 5], ranks)
+
+        # Assert
+        self.assertEqual(result, [3, 5, 2, 1, 4])
+
+    def test_moves_city_job_up_ten_places_when_weight_is_low(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.LOW)
+
+        # Act
+        result = near.reorder(self.ids, self.not_near | {30: CITY})
+
+        # Assert
+        self.assertEqual(result.index(30), 20)
+
+    def test_moves_state_job_up_five_places_when_weight_is_low(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.LOW)
+
+        # Act
+        result = near.reorder(self.ids, self.not_near | {30: STATE})
+
+        # Assert
+        self.assertEqual(result.index(30), 25)
+
+    def test_moves_city_job_up_fifty_places_when_weight_is_medium(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.MEDIUM)
+        ids = list(range(80))
+
+        # Act
+        result = near.reorder(ids, {pk: 0 for pk in ids} | {70: CITY})
+
+        # Assert
+        self.assertEqual(result.index(70), 20)
+
+    def test_moves_job_to_the_top_when_it_is_fewer_places_down_than_the_weight(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.LOW)
+
+        # Act
+        result = near.reorder(self.ids, self.not_near | {3: CITY})
+
+        # Assert
+        self.assertEqual(result[0], 3)
+
+    def test_moves_job_to_first_or_second_when_it_is_exactly_ten_or_eleven_places_down(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.LOW)
+
+        # Act
+        ten_down = near.reorder(self.ids, self.not_near | {10: CITY})
+        eleven_down = near.reorder(self.ids, self.not_near | {11: CITY})
+
+        # Assert
+        self.assertEqual(ten_down.index(10), 0)
+        self.assertEqual(eleven_down.index(11), 1)
+
+    def test_keeps_every_job_once_when_several_move(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.LOW)
+        ranks = self.not_near | {5: CITY, 12: STATE, 30: CITY, 39: STATE}
+
+        # Act
+        result = near.reorder(self.ids, ranks)
+
+        # Assert
+        self.assertEqual(sorted(result), self.ids)
+
+    def test_returns_empty_list_when_there_are_no_results(self):
+        # Act / Assert
+        for weight in (LocationWeight.HIGH, LocationWeight.MEDIUM, LocationWeight.LOW):
+            self.assertEqual(Nearby("Missoula, MT", weight).reorder([], {}), [])
+
+    def test_adds_match_points_when_sorting_by_best_match(self):
+        # Arrange
+        medium = Nearby("Missoula, MT", LocationWeight.MEDIUM)
+        low = Nearby("Missoula, MT", LocationWeight.LOW)
+        high = Nearby("Missoula, MT", LocationWeight.HIGH)
+
+        # Act / Assert
+        self.assertEqual((medium.match_bonus(CITY), medium.match_bonus(STATE), medium.match_bonus(0)), (15, 7.5, 0))
+        self.assertEqual((low.match_bonus(CITY), low.match_bonus(STATE)), (5, 2.5))
+        self.assertEqual(high.match_bonus(CITY), 0)
+
+    def test_leaves_order_alone_when_list_was_already_sorted_by_match_points(self):
+        # Arrange
+        near = Nearby("Missoula, MT", LocationWeight.LOW)
+
+        # Act
+        result = near.reorder(self.ids, self.not_near | {30: CITY}, by_match=True)
+
+        # Assert
+        self.assertEqual(result, self.ids)
+
+
+class LocationForUserTests(SimpleTestCase):
+    """R3: when a user's default location is used at all."""
+
+    def user(self, location="Missoula, MT", weight=LocationWeight.HIGH):
+        return get_user_model()(username="griz", default_location=location, location_weight=weight)
+
+    def test_uses_location_when_user_has_one_and_weight_is_on(self):
+        # Act
+        near = Nearby.for_user(self.user())
+
+        # Assert
+        self.assertEqual((near.city, near.state, near.weight), ("Missoula", "MT", LocationWeight.HIGH))
+
+    def test_is_off_when_weight_is_off(self):
+        # Act / Assert
+        self.assertIsNone(Nearby.for_user(self.user(weight=LocationWeight.OFF)))
+
+    def test_is_off_when_location_is_empty_or_blank(self):
+        # Act / Assert
+        self.assertIsNone(Nearby.for_user(self.user(location="")))
+        self.assertIsNone(Nearby.for_user(self.user(location="   ")))
+
+    def test_is_off_when_visitor_is_logged_out(self):
+        # Act / Assert
+        self.assertIsNone(Nearby.for_user(AnonymousUser()))
+
+
+@override_settings(JOB_FETCH=NO_FETCH)
+class LocationSearchTests(TestCase):
+    """R1, R2, R3, R5 through the search page."""
+
+    NEWEST_FIRST = ["Denver Engineer", "Helena Engineer", "Missoula Engineer"]
+    NEARBY_FIRST = ["Missoula Engineer", "Helena Engineer", "Denver Engineer"]
+
+    def setUp(self):
+        save_jobs([
+            job(1, title="Denver Engineer", location="Denver, CO", date_posted=date(2026, 11, 20)),
+            job(2, title="Helena Engineer", location="Helena, MT", date_posted=date(2026, 11, 10)),
+            job(3, title="Missoula Engineer", location="Missoula, Montana, United States",
+                date_posted=date(2026, 11, 1)),
+        ])
+        self.user = get_user_model().objects.create_user(
+            "griz", password="pw-12345678", default_location="Missoula, MT")
+        self.client.force_login(self.user)
+        self.url = reverse("jobfinder:search_jobs")
+
+    def titles(self, **params):
+        """Every result's title in order, across all pages."""
+        titles, page = [], 1
+        while True:
+            page_obj = self.client.get(self.url, {**params, "page": page}).context["page_obj"]
+            titles += [j.title for j in page_obj]
+            if not page_obj.has_next():
+                return titles
+            page += 1
+
+    def set_weight(self, weight):
+        self.user.location_weight = weight
+        self.user.save()
+
+    def add_denver_jobs(self, count):
+        """Postings between Denver Engineer and Helena Engineer in newest-first order."""
+        save_jobs([job(n, location="Denver, CO", date_posted=date(2026, 11, 15))
+                   for n in range(10, 10 + count)])
+
+    def test_lists_city_then_state_jobs_first_when_weight_is_high(self):
+        # Arrange: "high" is the default for a new user.
+
+        # Act
+        result = self.titles()
+
+        # Assert
+        self.assertEqual(self.user.location_weight, LocationWeight.HIGH)
+        self.assertEqual(result, self.NEARBY_FIRST)
+
+    def test_keeps_location_first_when_searching_keywords(self):
+        # Arrange
+        save_jobs([job(4, title="Missoula Barista", location="Missoula, MT")])
+
+        # Act
+        result = self.titles(q="engineer")
+
+        # Assert
+        self.assertEqual(result, self.NEARBY_FIRST)
+
+    def test_keeps_location_first_when_sorting_by_title(self):
+        # Act
+        result = self.titles(sort="title")
+
+        # Assert
+        self.assertEqual(result, self.NEARBY_FIRST)
+
+    def test_moves_nearby_jobs_up_some_places_when_weight_is_low(self):
+        # Arrange: newest first, Helena is 32nd and Missoula 33rd.
+        self.add_denver_jobs(30)
+        self.set_weight(LocationWeight.LOW)
+
+        # Act
+        result = self.titles()
+
+        # Assert: Missoula up 10, Helena up 5 (and Missoula passed it).
+        self.assertEqual(len(result), 33)
+        self.assertEqual(result.index("Missoula Engineer"), 22)
+        self.assertEqual(result.index("Helena Engineer"), 27)
+
+    def test_moves_nearby_jobs_up_more_when_weight_is_medium(self):
+        # Arrange: newest first, Helena is 62nd and Missoula 63rd.
+        self.add_denver_jobs(60)
+        self.set_weight(LocationWeight.MEDIUM)
+
+        # Act
+        result = self.titles()
+
+        # Assert: Missoula up 50, Helena up 25 (and Missoula passed it).
+        self.assertEqual(len(result), 63)
+        self.assertEqual(result.index("Missoula Engineer"), 12)
+        self.assertEqual(result.index("Helena Engineer"), 37)
+
+    def test_uses_newest_first_order_when_weight_is_off(self):
+        # Arrange
+        self.set_weight(LocationWeight.OFF)
+
+        # Act
+        result = self.titles()
+
+        # Assert
+        self.assertEqual(result, self.NEWEST_FIRST)
+
+    def test_uses_newest_first_order_when_location_is_empty(self):
+        # Arrange
+        self.user.default_location = ""
+        self.user.save()
+
+        # Act
+        result = self.titles()
+        page = self.client.get(self.url)
+
+        # Assert
+        self.assertEqual(result, self.NEWEST_FIRST)
+        self.assertContains(page, "Set your location to see nearby jobs first.")
+
+    def test_uses_newest_first_order_when_location_is_only_spaces(self):
+        # Arrange
+        self.user.default_location = "   "
+        self.user.save()
+
+        # Act
+        result = self.titles()
+
+        # Assert
+        self.assertEqual(result, self.NEWEST_FIRST)
+
+    def test_uses_newest_first_order_when_visitor_is_logged_out(self):
+        # Arrange
+        self.client.logout()
+
+        # Act
+        result = self.titles()
+        page = self.client.get(self.url)
+
+        # Assert
+        self.assertEqual(result, self.NEWEST_FIRST)
+        self.assertNotContains(page, "locationPanel")
+
+    def test_searches_only_typed_place_when_search_box_has_a_location(self):
+        # Act
+        result = self.titles(location="Denver")
+        page = self.client.get(self.url, {"location": "Denver"})
+
+        # Assert
+        self.assertEqual(result, ["Denver Engineer"])
+        self.assertNotContains(page, "Near you")
+
+    def test_shows_nearby_tags_when_jobs_are_in_the_city_or_state(self):
+        # Act
+        page = self.client.get(self.url)
+
+        # Assert
+        self.assertContains(page, "Near you", count=1)
+        self.assertContains(page, "In Montana", count=1)
+        self.assertContains(page, "jobs near Missoula, MT first")
+
+    def test_shows_no_results_without_error_when_nothing_matches(self):
+        # Arrange
+        self.set_weight(LocationWeight.LOW)
+
+        # Act
+        page = self.client.get(self.url, {"q": "zookeeper"})
+
+        # Assert
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.context["page_obj"].paginator.count, 0)
+
+
+class LocationSettingsTests(TestCase):
+    """R4: changing the default location from the profile and search pages."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("griz", password="pw-12345678")
+        self.client.force_login(self.user)
+        self.url = reverse("jobfinder:update_search_location")
+        self.profile = reverse("jobfinder:user_information") + "#search-location"
+
+    def test_saves_tidied_location_and_weight_when_posted_from_search_page(self):
+        # Arrange
+        back = reverse("jobfinder:search_jobs") + "?q=engineer"
+
+        # Act
+        r = self.client.post(self.url, {"default_location": "  Bozeman,   MT ", "location_weight": "medium", "next": back})
+
+        # Assert
+        self.assertRedirects(r, back, fetch_redirect_response=False)
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.default_location, self.user.location_weight), ("Bozeman, MT", "medium"))
+
+    def test_returns_to_profile_when_no_next_page_is_given(self):
+        # Act
+        r = self.client.post(self.url, {"default_location": "Missoula, MT", "location_weight": "high"})
+
+        # Assert
+        self.assertRedirects(r, self.profile, fetch_redirect_response=False)
+
+    def test_returns_to_profile_when_next_page_is_another_site(self):
+        # Act
+        r = self.client.post(self.url, {"default_location": "Missoula, MT", "next": "https://evil.example/"})
+
+        # Assert
+        self.assertRedirects(r, self.profile, fetch_redirect_response=False)
+
+    def test_keeps_top_priority_when_weight_is_left_out(self):
+        # Act
+        self.client.post(self.url, {"default_location": "Missoula, MT"})
+
+        # Assert
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.location_weight, LocationWeight.HIGH)
+
+    def test_clears_location_when_posted_empty(self):
+        # Arrange
+        self.user.default_location = "Missoula, MT"
+        self.user.save()
+
+        # Act
+        r = self.client.post(self.url, {"default_location": "", "location_weight": "high"}, follow=True)
+
+        # Assert
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.default_location, "")
+        self.assertContains(r, "Default location removed.")
+
+    def test_keeps_old_values_when_weight_is_invalid(self):
+        # Arrange
+        self.user.default_location = "Helena, MT"
+        self.user.save()
+
+        # Act
+        r = self.client.post(self.url, {"default_location": "Missoula, MT", "location_weight": "max"}, follow=True)
+
+        # Assert
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.default_location, self.user.location_weight), ("Helena, MT", "high"))
+        self.assertContains(r, "Couldn&#x27;t save your location")
+
+    def test_saves_location_when_it_is_exactly_100_characters(self):
+        # Act
+        self.client.post(self.url, {"default_location": "a" * 100, "location_weight": "low"})
+
+        # Assert
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.default_location, "a" * 100)
+
+    def test_rejects_location_when_it_is_101_characters(self):
+        # Act
+        self.client.post(self.url, {"default_location": "a" * 101, "location_weight": "low"})
+
+        # Assert
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.default_location, self.user.location_weight), ("", "high"))
+
+    def test_shows_saved_location_when_profile_page_opens(self):
+        # Arrange
+        self.user.default_location = "Missoula, MT"
+        self.user.save()
+
+        # Act
+        page = self.client.get(reverse("jobfinder:user_information"))
+
+        # Assert
+        self.assertContains(page, 'value="Missoula, MT"')
+        self.assertContains(page, "Job search location")
+
+    def test_refuses_get_when_page_is_opened_directly(self):
+        # Act
+        r = self.client.get(self.url)
+
+        # Assert
+        self.assertEqual(r.status_code, 405)
+
+    def test_requires_login_when_visitor_is_logged_out(self):
+        # Arrange
+        self.client.logout()
+
+        # Act
+        r = self.client.post(self.url, {"default_location": "Missoula, MT"})
+
+        # Assert
+        self.assertEqual(r.status_code, 302)
+        self.assertIn(reverse("login"), r["Location"])

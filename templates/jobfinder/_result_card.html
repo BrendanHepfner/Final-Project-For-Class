@@ -16,6 +16,7 @@
     {% if job.location %}<span class="d-block small text-body-secondary">{{ job.location }}</span>{% endif %}
     <span class="job-tags">
       {% if job.fit %}<span class="pill pill-match match-score-pill" title="Match score: {{ job.fit.score }} / 100">{{ job.fit.score|floatformat:0 }}% match</span>{% endif %}
+      {% if job.near_label %}<span class="pill pill-near"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i> {{ job.near_label }}</span>{% endif %}
       <span class="pill">{{ job.get_job_type_display }}</span>
       {% if job.experience_level and job.experience_level != "intern" %}
         <span class="pill">{{ job.get_experience_level_display }}</span>

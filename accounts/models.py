@@ -4,6 +4,16 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 
 
+class LocationWeight(models.TextChoices):
+    """How much CustomUser.default_location moves nearby jobs up the search results
+    (jobfinder/location.py)."""
+
+    HIGH = "high", "Top priority: nearby jobs first"
+    MEDIUM = "medium", "A lot: nearby jobs rank much higher"
+    LOW = "low", "A little: nearby jobs rank a bit higher"
+    OFF = "off", "Don't use my location"
+
+
 class CustomUser(AbstractUser):
     """Django's built-in User plus profile fields.
 
@@ -18,6 +28,22 @@ class CustomUser(AbstractUser):
     phone_number = models.CharField(max_length=20, blank=True)
     city = models.CharField(max_length=100, blank=True)
     state = models.CharField(max_length=100, blank=True)
+
+    # --- Job search ---
+    # Where the user wants to work. Search puts jobs there first (see jobfinder/location.py)
+    # unless they type a location in the search box. Changeable on the profile and search pages.
+    default_location = models.CharField(
+        "Default job location",
+        max_length=100,
+        blank=True,
+        help_text="A city and state, like Missoula, MT. Jobs there show up first in search.",
+    )
+    location_weight = models.CharField(
+        "How much location counts",
+        max_length=10,
+        choices=LocationWeight.choices,
+        default=LocationWeight.HIGH,
+    )
 
     # --- Links ---
     linkedin_url = models.URLField(blank=True)

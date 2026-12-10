@@ -13,6 +13,7 @@ urlpatterns = [
     path("jobs/<int:pk>/", views.job_detail, name="job_detail"),
     path("jobs/<int:pk>/save/", views.save_job, name="save_job"),
     path("profile/", views.user_information, name="user_information"),
+    path("profile/location/", views.update_search_location, name="update_search_location"),
     path("profile/sites/", views.add_company_site, name="add_company_site"),
     path("profile/sites/<int:pk>/delete/", views.remove_company_site, name="remove_company_site"),
     path("tracker/", views.tracker, name="tracker"),

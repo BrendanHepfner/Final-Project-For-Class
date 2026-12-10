@@ -19,7 +19,10 @@ from django.utils.cache import add_never_cache_headers, patch_cache_control, pat
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from . import fulltext, matching, scraper
+from accounts.forms import SearchLocationForm
+from accounts.models import LocationWeight
+
+from . import fulltext, location, matching, scraper
 from .forms import ApplicationForm, CompanySiteForm, JobSearchForm
 from .models import Application, Company, JobPosting, UserCompanySite
 
@@ -199,6 +202,9 @@ def search_jobs(request):
       - if keyed job APIs are configured, the keywords are sent to them and the results saved.
     Both happen on background threads, as do Glassdoor lookups: this page shows what the
     database has now, and static/js/live-updates.js adds what arrives (see search_updates).
+
+    A logged-in user's default location moves nearby postings up, as much as their
+    location_weight says (jobfinder/location.py), unless the search box has a location.
     """
     resumes = list(request.user.resumes.all()) if request.user.is_authenticated else []
     form = JobSearchForm(request.GET or None, resumes=resumes)
@@ -241,6 +247,10 @@ def search_jobs(request):
     elif closing:
         jobs = jobs.filter(expires_at__lte=today + timedelta(days=int(closing)))
     filtered = jobs  # every filter but the keywords: related postings come from these
+    # The user's default location, when the search box doesn't name one.
+    near = None if cleaned.get("location") else location.Nearby.for_user(request.user)
+    if near:
+        jobs = jobs.annotate(near=near.rank_expression())
     if q:
         # Every word must appear somewhere, so "robotics intern" finds "Robotics Software Intern".
         anywhere, in_title = fulltext.keyword_filters(q)
@@ -257,16 +267,23 @@ def search_jobs(request):
             title_match=Case(When(in_title, then=1), default=0, output_field=IntegerField())
         )
         order = ("-title_match", *order)
+    if near and near.weight == LocationWeight.HIGH:
+        order = ("-near", *order)  # location is the top priority, before keyword matches
     jobs = jobs.order_by(*order)
 
     # Pairing score of every result against the resume (jobfinder/matching/, same formula as
     # the prototype). Fast (an in-memory index), so every page computes it again.
-    fits, related = {}, []
-    if resume or q:
+    fits, related, ranks = {}, [], {}
+    if resume or q or (near and near.needs_every_id):
         # Scoring needs every result's id, and so does a keyword search (searching again for
-        # COUNT(*) would run the full-text search twice). Get the ordered ids once, which gives
-        # both the count and the order, then load only this page's postings.
-        ids = list(jobs.values_list("pk", flat=True))
+        # COUNT(*) would run the full-text search twice) and moving nearby postings up by
+        # places. Get the ordered ids once, which gives both the count and the order, then
+        # load only this page's postings.
+        if near:
+            ranks = dict(jobs.values_list("pk", "near"))  # {id: how near}, in order
+            ids = list(ranks)
+        else:
+            ids = list(jobs.values_list("pk", flat=True))
         if q and len(ids) < RELATED_BELOW:
             # Few postings have every word: also list ones about the same kind of work in other
             # words ("teach kids" -> "Elementary School Teacher"). Needs the semantic model.
@@ -277,7 +294,12 @@ def search_jobs(request):
                 ids + related, resume, q or "", entry_level=bool(levels) and levels <= {"intern", "entry"},
             )
             if sort == "match":
-                ids.sort(key=lambda pk: -fits.score(pk))  # stable: ties keep the newest-first order
+                if near:  # a nearby posting counts as a few points better ("low"/"medium")
+                    ids.sort(key=lambda pk: -(fits.score(pk) + near.match_bonus(ranks[pk])))
+                else:
+                    ids.sort(key=lambda pk: -fits.score(pk))  # stable: ties keep the newest-first order
+        if near:
+            ids = near.reorder(ids, ranks, by_match=sort == "match")
     else:
         # Nothing to score: COUNT(*) and one page of ids, both from the "search_listing" index
         # (see JobPosting.Meta), are much faster than reading all ~80k ids.
@@ -288,6 +310,7 @@ def search_jobs(request):
     related_jobs = [found[pk] for pk in related if pk in found]
     for job in [*page_obj, *related_jobs]:
         job.fit = fits.get(job.pk)
+        job.near_label = near.label(near.rank(job.location)) if near else ""
     # What outside sites could add. The browser asks for it (see search_updates). Ratings
     # are cached per company for 30 days, keyword searches for 6 hours.
     updates = {}
@@ -308,6 +331,8 @@ def search_jobs(request):
             "related_jobs": related_jobs,
             "refreshing": refreshing,
             "resume": resume,
+            "near": near,
+            "location_form": SearchLocationForm(instance=request.user) if request.user.is_authenticated else None,
             "searching": "q" in updates,
             # Where live-updates.js asks for what is still being fetched ("" = nothing is).
             "updates_url": updates and f"{reverse('jobfinder:search_updates')}?{urlencode(updates, doseq=True)}",
@@ -457,17 +482,39 @@ def _next_page(request):
 
 @login_required
 def user_information(request, site_form=None):
-    """/profile/ - the logged-in user's basic information, resumes, and the company
-    careers sites they've added."""
+    """/profile/ - the logged-in user's basic information, default job location, resumes,
+    and the company careers sites they've added."""
     return render(
         request,
         "jobfinder/user_information.html",
         {
+            "location_form": SearchLocationForm(instance=request.user),
             "site_form": site_form or CompanySiteForm(),
             "company_sites": request.user.company_sites.select_related("board"),
             "resumes": request.user.resumes.all(),
         },
     )
+
+
+@login_required
+@require_POST
+def update_search_location(request):
+    """POST /profile/location/ - save the default job location and how much it counts.
+    From the profile page or the search page; goes back to the page it came from."""
+    form = SearchLocationForm(request.POST, instance=request.user)
+    if form.is_valid():
+        form.save()
+        user = form.instance
+        if not user.default_location:
+            messages.success(request, "Default location removed. Search no longer favors any location.")
+        elif user.location_weight == LocationWeight.OFF:
+            messages.success(request, f"Saved {user.default_location}. It won't change your search results until you turn it back on.")
+        else:
+            messages.success(request, f"Saved. Search now favors jobs near {user.default_location}.")
+    else:
+        errors = [error for field_errors in form.errors.values() for error in field_errors]
+        messages.error(request, "Couldn't save your location: " + " ".join(errors))
+    return redirect(_next_page(request) or reverse("jobfinder:user_information") + "#search-location")
 
 
 @login_required

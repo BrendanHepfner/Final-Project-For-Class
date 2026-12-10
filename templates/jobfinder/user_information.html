@@ -29,12 +29,32 @@
 
             <dt>Email</dt>
             <dd>{{ user.email|default:"Not provided" }}</dd>
+
+            <dt>Job location</dt>
+            <dd>{{ user.default_location|default:"Not set" }}</dd>
           </dl>
         </div>
       </div>
     </aside>
 
     <div class="col-lg-8 d-grid gap-4 align-content-start">
+      {# ---------------------------------------------------------------- default job location #}
+      <div class="card" id="search-location">
+        <div class="card-body">
+          <h2 class="h5">Job search location</h2>
+          <p class="text-body-secondary small">Search shows jobs near this location first, as much as you choose below. You can also change it from the search page.</p>
+          <form method="post" action="{% url 'jobfinder:update_search_location' %}">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'jobfinder:user_information' %}#search-location">
+            <div class="row g-3">
+              <div class="col-md-6">{% include "includes/form_field.html" with field=location_form.default_location %}</div>
+              <div class="col-md-6">{% include "includes/form_field.html" with field=location_form.location_weight %}</div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm mt-3">Save location</button>
+          </form>
+        </div>
+      </div>
+
       {# ---------------------------------------------------------------- resumes #}
       <div class="card" id="resumes">
         <div class="card-body">
