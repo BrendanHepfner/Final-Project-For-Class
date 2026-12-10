@@ -12,6 +12,7 @@ class CustomUserAdmin(UserAdmin):
     list_display = ["username", "email", "is_staff"]
     fieldsets = UserAdmin.fieldsets + (
         ("Personal info", {"fields": ("date_of_birth", "phone_number", "city", "state")}),
+        ("Job search", {"fields": ("home_location", "search_radius", "location_weight")}),
         ("Links", {"fields": ("linkedin_url", "github_url", "portfolio_url")}),
         ("Education", {"fields": ("school", "degree", "major", "graduation_year")}),
         (

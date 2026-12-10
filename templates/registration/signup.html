@@ -37,6 +37,15 @@
         </fieldset>
 
         <fieldset class="form-section">
+          <legend>Where you want to work</legend>
+          <p class="text-body-secondary small">Search shows jobs near here first. Optional, and you can change it anytime in Settings.</p>
+          <div class="row g-3">
+            <div class="col-sm-6">{% include "includes/form_field.html" with field=form.home_location %}</div>
+            <div class="col-sm-6">{% include "includes/form_field.html" with field=form.location_weight %}</div>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-section">
           <legend>Your account</legend>
           <div class="row g-3">
             <div class="col-12">{% include "includes/form_field.html" with field=form.username %}</div>
