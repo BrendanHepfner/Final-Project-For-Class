@@ -166,6 +166,7 @@
 
   {# The count is shown on the button under Filters; this heading is for screen readers. #}
   <h2 class="visually-hidden">{{ total }} posting{{ total|pluralize }} {{ location_note }}</h2>
+  {% if near and total %}<p class="small text-body-secondary mb-2"><i class="bi bi-geo-alt" aria-hidden="true"></i> Showing {{ near.summary }}.</p>{% endif %}
   {% if resume %}
     <p class="small text-body-secondary mb-2">Match scores for <a href="{{ resume.get_absolute_url }}">{{ resume.name }}</a>.
       {% if total %}Click a job to see its match score. Click a skill there to add it to your skills or remove it.{% endif %}</p>

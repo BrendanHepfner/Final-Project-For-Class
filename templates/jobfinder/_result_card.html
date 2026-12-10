@@ -12,6 +12,7 @@
     <a class="job-title stretched-link" href="{{ job.get_absolute_url }}"><strong>{{ job.title }}</strong></a>
     <span class="d-block small">{{ job.company }}</span>
     {% if job.location %}<span class="d-block small text-body-secondary text-truncate">{{ job.location }}</span>{% endif %}
+    {% if job.near_label %}<span class="job-tags"><span class="pill pill-near"><i class="bi bi-geo-alt-fill" aria-hidden="true"></i> {{ job.near_label }}</span></span>{% endif %}
   </div>
   {% if job.fit %}<template data-fit>{% include "jobfinder/_job_fit.html" with fit=job.fit %}</template>{% endif %}
   {% include "jobfinder/_save_button.html" with job=job saved=saved %}

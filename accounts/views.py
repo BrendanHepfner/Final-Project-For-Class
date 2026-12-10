@@ -12,7 +12,7 @@ from jobfinder import scraper
 from jobfinder.forms import DEFAULT_RADIUS, RADIUS_CHOICES, CompanySiteForm, HomeLocationForm
 
 from .forms import CustomUserCreationForm, DefaultFiltersForm, DeleteAccountForm, ProfileForm
-from .models import CustomUser
+from .models import CustomUser, LocationWeight
 from .validators import PASSWORD_RULES
 
 
@@ -25,6 +25,13 @@ class SignUpView(SuccessMessageMixin, CreateView):
 
 
 # ---------------------------------------------------------------- Settings page
+
+WEIGHT_LABELS = [
+    (LocationWeight.HIGH, "First"),
+    (LocationWeight.MEDIUM, "Much higher"),
+    (LocationWeight.LOW, "A bit higher"),
+    (LocationWeight.OFF, "No preference"),
+]
 
 def _open_settings(section):
     """Back to Settings with that section still open."""
@@ -44,10 +51,12 @@ def settings_page(request, open_section="", **forms):
     password_form = forms.get("password_form") or PasswordChangeForm(user)
     location_form = forms.get("location_form") or HomeLocationForm(initial={
         "home_location": user.home_location, "search_radius": user.search_radius or DEFAULT_RADIUS,
+        "location_weight": user.location_weight,
     })
     company_sites = user.company_sites.select_related("board")
     filter_count = len(user.default_job_types) + len(user.default_arrangements)
     radius = location_form["search_radius"].value() or DEFAULT_RADIUS
+    weight = location_form["location_weight"].value() or user.location_weight
     return render(request, "accounts/settings.html", {
         "open": open_section or request.GET.get("open", "appearance"),
         "themes": CustomUser.Theme.choices,
@@ -56,6 +65,8 @@ def settings_page(request, open_section="", **forms):
         # (value, short label, is it the chosen one) for the distance buttons
         "distances": [(value, "Any" if value == "any" else f"{value} mi", value == radius)
                       for value, _ in RADIUS_CHOICES],
+        # The same for how nearby jobs rank when the distance is "Any"
+        "weights": [(value, label, value == weight) for value, label in WEIGHT_LABELS],
         "filters_form": filters_form,
         "filters_summary": f"{filter_count} on" if filter_count else "None",
         "site_form": forms.get("site_form") or CompanySiteForm(),
