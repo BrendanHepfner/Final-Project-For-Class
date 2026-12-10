@@ -906,3 +906,49 @@ class SqliteSettingsTests(TestCase):
             self.assertIn("WAL", sqlite_init_command(r"C:\Users\me\OneDrive-old"))
             self.assertNotIn("WAL", sqlite_init_command(r"C:\Users\me\OneDrive\code"))
             self.assertNotIn("WAL", sqlite_init_command(r"\\server\share\code"))
+
+
+class HomePageTests(TestCase):
+    def test_introduction_and_mission_but_no_jobs(self):
+        JobPosting.objects.create(title="Should Not Appear", company="Acme", apply_url="https://example.com")
+        r = self.client.get(reverse("jobfinder:home"))
+        self.assertContains(r, "Welcome to UM Job Helper")
+        self.assertContains(r, "Our mission")
+        self.assertContains(r, "To make job searching simpler for students")
+        self.assertContains(r, f'href="{reverse("signup")}"')
+        self.assertContains(r, "What you can do here")
+        self.assertContains(r, '<h2 class="home-title">FAQ</h2>')
+        self.assertNotContains(r, "{hours}")
+        self.assertNotContains(r, "Ready to start looking?")
+        self.assertNotContains(r, "Should Not Appear")
+
+    def test_signed_in_greeting_and_saved_jobs_button(self):
+        user = get_user_model().objects.create_user("griz", password="x", first_name="Monte")
+        self.client.force_login(user)
+        r = self.client.get(reverse("jobfinder:home"))
+        self.assertContains(r, "Welcome back, Monte")
+        self.assertContains(r, "Saved jobs</a>")
+        self.assertNotContains(r, "Sign up</a>")
+
+    def test_faq_shows_three_until_expanded(self):
+        r = self.client.get(reverse("jobfinder:home"))
+        self.assertContains(r, "<details", count=3)
+        self.assertContains(r, "Show all 10 questions")
+        html = r.content.decode()
+        self.assertGreater(html.index("Show all 10 questions"), html.rindex("</details>"))  # under the questions
+        self.assertNotContains(r, "Who can see my resume?")
+        r = self.client.get(reverse("jobfinder:home"), {"faq": "all"})
+        self.assertContains(r, "<details", count=10)
+        self.assertContains(r, "Who can see my resume?")
+        self.assertContains(r, "up to 5 MB")  # filled in from settings
+        self.assertContains(r, "Show fewer questions")
+
+    def test_footer_and_contact_page(self):
+        r = self.client.get(reverse("jobfinder:home"))
+        self.assertContains(r, "UM Job Helper. All rights reserved.")
+        self.assertContains(r, f'href="{reverse("jobfinder:contact")}"')
+        r = self.client.get(reverse("jobfinder:contact"))
+        self.assertContains(r, "mailto:butcherthomas06@gmail.com")
+        for name in ("Thomas Butcher", "Brendan Hepfner", "Jace O'Reagan", "Benjamin Barlog"):
+            self.assertContains(r, name.replace("'", "&#x27;"))  # as HTML writes an apostrophe
+        self.assertContains(r, "https://github.com/BrendanHepfner/Final-Project-For-Class")

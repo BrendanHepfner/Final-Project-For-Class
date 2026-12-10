@@ -15,7 +15,7 @@
   <meta name="theme-color" content="#70193D">
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'icons/favicon-32.png' %}">
   <link rel="apple-touch-icon" href="{% static 'icons/apple-touch-icon.png' %}">
-  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+  <link rel="stylesheet" href="{{ style_url }}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
   {# Loading: shown while a search is running (see the script at the bottom). #}
@@ -28,14 +28,14 @@
   <header class="site-nav sticky-top">
     <div class="container d-flex align-items-center justify-content-between">
       {# Logo: same drawing as docs/logo/um-job-helper-logo.png; colors come from style.css #}
-      <a class="brand" href="{% url 'jobfinder:home' %}" aria-label="UM Job Helper home">
+      <a class="brand link-light" href="{% url 'jobfinder:home' %}" aria-label="UM Job Helper home">
         <svg viewBox="0 0 64 64" aria-hidden="true">
           <rect class="logo-tile" width="64" height="64" rx="14"/>
           <path class="logo-case" d="M24 20v-4a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v4" fill="none" stroke-width="3.5" stroke-linecap="round"/>
           <rect class="logo-case" x="10" y="20" width="44" height="32" rx="5" fill="none" stroke-width="3.5"/>
           <polyline class="logo-peaks" points="17,45 25,31 32,40 39,31 47,45" fill="none" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>
         </svg>
-        <span><span class="brand-um">UM</span><span class="brand-jh">Job Helper</span></span>
+        <span class="brand-name text-white">UM Job Helper</span>
       </a>
 
       {% with page=request.resolver_match.url_name %}
@@ -80,9 +80,42 @@
     </div>
   {% endif %}
 
-  <main class="container py-4">
+  {# A page with full-width sections (the homepage) can replace these classes. #}
+  <main class="{% block main_class %}container py-4{% endblock %}">
     {% block content %}{% endblock %}
   </main>
+
+  {% comment %}
+    Footer, laid out like apple.com's: columns of links, then the copyright line.
+    The links come from jobfinder/context_processors.py.
+  {% endcomment %}
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-columns">
+        {% for heading, links in footer_columns %}
+          <div>
+            <h2>{{ heading }}</h2>
+            <ul>
+              {% for label, url in links %}<li><a href="{{ url }}">{{ label }}</a></li>{% endfor %}
+            </ul>
+          </div>
+        {% endfor %}
+        <div>
+          <h2>Project</h2>
+          <ul>
+            <li><a href="{{ repo_url }}" target="_blank" rel="noopener">View the repo on GitHub</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-legal">
+        <span>Copyright &copy; {{ footer_year }} UM Job Helper. All rights reserved.</span>
+        <span class="footer-legal-links">
+          <a href="{% url 'jobfinder:contact' %}">Contact us</a>
+          <a href="{{ repo_url }}" target="_blank" rel="noopener">GitHub</a>
+        </span>
+      </div>
+    </div>
+  </footer>
 
   <script src="{% static 'vendor/bootstrap-5.3.3/bootstrap.bundle.min.js' %}"></script>
   {% block scripts %}{% endblock %}

@@ -66,6 +66,8 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "jobfinder.context_processors.site_footer",  # links in the page footer
+                "jobfinder.context_processors.stylesheet",  # style.css address that changes when the file does
             ],
         },
     },

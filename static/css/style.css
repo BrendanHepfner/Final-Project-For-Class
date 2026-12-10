@@ -81,12 +81,12 @@ h1, h2, h3, h4, h5, h6 { font-weight: 600; letter-spacing: -.01em; }
    The current page is white with a silver underline. */
 .site-nav { background: var(--um-maroon); z-index: 1030; padding: .65rem 0; }  /* same space above and below */
 .site-nav > .container, .site-nav nav { align-items: center; }
-.brand { display: flex; align-items: center; gap: .55rem; text-decoration: none; }
+.brand { display: flex; align-items: center; gap: .55rem; text-decoration: none; color: #fff; }
+.brand:hover, .brand:focus { color: #fff; }
 .brand svg { width: 36px; height: 36px; }
 .brand .logo-tile { fill: #fff; }                       /* white tile so it shows on maroon */
 .brand .logo-case, .brand .logo-peaks { stroke: var(--um-maroon); }
-.brand-um { display: block; font-weight: 700; font-size: 1.1rem; line-height: 1; color: #fff; }
-.brand-jh { display: block; font-size: .6rem; letter-spacing: .3em; text-transform: uppercase; color: #E3C9D3; margin-top: 3px; }
+.brand-name { font-weight: 700; font-size: 1.25rem; line-height: 1; color: #fff; white-space: nowrap; }
 .nav-item-x {
   display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: .4rem .6rem;
   color: rgba(255, 255, 255, .72); background: none; border: 0; border-radius: 8px;
@@ -98,16 +98,56 @@ h1, h2, h3, h4, h5, h6 { font-weight: 600; letter-spacing: -.01em; }
 .nav-item-x:hover { background: rgba(255, 255, 255, .08); }
 .nav-item-x.active { background: rgba(255, 255, 255, .16); }
 
-/* ---------- 6. Home banner ----------
-   The same maroon as the navbar and the logo (#70193D), so the header and banner are one block. */
-.hero-banner { background: var(--um-maroon); color: #fff; padding: 2.5rem 0 2.75rem; }
+/* ---------- 6. Homepage ----------
+   Top to bottom, all left-aligned: maroon welcome banner (one block with the navbar),
+   mission statement, "What you can do here", FAQ.
+   The top banner is a .page-banner (section 12) with its own spacing. */
+.page-banner.home-banner { padding: 4.5rem 0 5rem; }
+.home-banner h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); font-weight: 700; }
+.home-banner .home-intro { font-size: 1.25rem; max-width: 34rem; margin: 1rem 0 0; }
+.home-banner .btn { padding: .65rem 1.6rem; }
+.home-section { padding: 3.5rem 0; }
+.home-white { background: #fff; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.home-title { font-size: 2rem; font-weight: 700; margin-bottom: 1.5rem; }
+.home-mission h2 { font-size: 1rem; font-weight: 700; color: var(--um-maroon); margin-bottom: .75rem; }
+.home-mission p { font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.4; max-width: 46rem; margin: 0; }
+/* three columns, each under a maroon rule */
+.home-feature { height: 100%; border-top: 3px solid var(--um-maroon); padding-top: 1rem; }
+.home-feature h3 { font-size: 1.3rem; font-weight: 700; }
+.home-feature p { font-size: 1.08rem; color: var(--muted); margin: 0; }
+/* questions: click one to open its answer (plain HTML <details>, no script) */
+.home-faq { max-width: 46rem; }
+.home-faq details { border-bottom: 1px solid var(--line); padding: 1rem 0; }
+.home-faq summary { display: flex; justify-content: space-between; gap: 1rem; list-style: none; cursor: pointer; font-size: 1.15rem; font-weight: 600; }
+.home-faq summary::-webkit-details-marker { display: none; }
+.home-faq summary::after { content: "+"; color: var(--um-maroon); font-weight: 700; }
+.home-faq details[open] summary::after { content: "\2013"; }
+.home-faq p { color: var(--muted); margin: .6rem 0 0; }
+#faq { scroll-margin-top: 80px; }   /* so the "FAQ" footer link isn't hidden under the sticky navbar */
+
+/* ---------- Footer (every page), in the style of apple.com ----------
+   Small grey text on light grey: columns of links, a thin line,
+   then the copyright. The body is a column so the footer sits at the bottom of short pages. */
+body { display: flex; flex-direction: column; min-height: 100vh; }
+.site-footer { margin-top: auto; background: #F5F5F7; border-top: 1px solid #D2D2D7; color: #6E6E73; font-size: .78rem; padding: 1.25rem 0 1.5rem; }
+.footer-columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; padding: 1.25rem 0; }
+.footer-columns h2 { font-size: .78rem; font-weight: 700; color: #1D1D1F; letter-spacing: 0; margin-bottom: .6rem; }
+.footer-columns ul { list-style: none; margin: 0; padding: 0; }
+.footer-columns li { margin-bottom: .55rem; }
+.site-footer a { color: #515154; text-decoration: none; }
+.site-footer a:hover { color: #1D1D1F; text-decoration: underline; }
+.footer-legal { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1.5rem; padding-top: 1rem; border-top: 1px solid #D2D2D7; }
+.footer-legal-links a + a { margin-left: .75rem; padding-left: .75rem; border-left: 1px solid #D2D2D7; }
+
+/* Contact page: the team list */
+.contact-team { list-style: none; margin: 0; padding: 0; }
+.contact-team li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; padding: .65rem 0; border-top: 1px solid var(--line); }
 .hero-sub { color: rgba(255, 255, 255, .78); }
 
 /* ---------- 7. Search bar ----------
    One white box with two fields (what + where) and the Find jobs button, like Indeed. */
 .search-bar { display: flex; flex-wrap: wrap; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 2px 6px rgba(31, 26, 28, .06); }
 .search-bar:focus-within { border-color: var(--um-maroon); box-shadow: 0 0 0 3px rgba(112, 25, 61, .15); }
-.hero-banner .search-bar { border-color: transparent; }
 .search-field { flex: 1 1 220px; display: flex; align-items: center; gap: .55rem; margin: 0; padding: 0 1rem; font-weight: 400; }
 .search-field + .search-field { border-left: 1px solid var(--line); }
 .search-field i { color: var(--muted); }
@@ -300,11 +340,19 @@ body.is-searching .search-toast { display: flex; }
   .nav-item-x { min-width: 44px; padding: .5rem .55rem; font-size: 0; gap: 0; }
   .nav-item-x i { font-size: 1.3rem; }
   .nav-item-x > span { display: none; }               /* the username next to the account icon */
-  .brand-jh { display: none; }
-  .brand svg { width: 32px; height: 32px; }
+  .brand { gap: .35rem; }
+  .brand-name { font-size: .95rem; }
+  .brand svg { width: 28px; height: 28px; }
+  .nav-item-x { min-width: 36px; padding: .5rem .4rem; }
+  /* Log in / Sign up stay on one line each */
+  .site-nav .btn { white-space: nowrap; padding: .2rem .5rem; font-size: .78rem; margin-left: .25rem !important; }
 
   /* Banners: a little less padding */
-  .hero-banner, .page-banner { padding: 1.5rem 0 1.75rem; }
+  .page-banner { padding: 1.5rem 0 1.75rem; }
+  .page-banner.home-banner { padding: 2.5rem 0 3rem; }
+  .home-section { padding: 2rem 0; }
+  .home-title { font-size: 1.6rem; }
+  .footer-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .search-band { padding: 1.25rem 0 1.5rem; }
 
   /* Search bar: job title, location and the button each get their own row */
